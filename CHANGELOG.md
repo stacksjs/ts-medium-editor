@@ -1,3 +1,21 @@
+[Compare changes](https://github.com/stacksjs/ts-medium-editor/compare/v0.2.1...v0.2.2)
+
+## 🐛 Bug Fixes
+
+- **toolbar**: Heading, Subheading, Quote and the lists do what they say ([aaf3738](https://github.com/stacksjs/ts-medium-editor/commit/aaf3738)) _(by glennmichael123 <gtorregosa@gmail.com>)_
+
+## 📚 Documentation
+
+- **api**: a keyboard command of false swallows the chord ([918a742](https://github.com/stacksjs/ts-medium-editor/commit/918a742)) _(by glennmichael123 <gtorregosa@gmail.com>)_
+
+## 🧹 Chores
+
+- release v0.2.2 ([df26b8e](https://github.com/stacksjs/ts-medium-editor/commit/df26b8e)) _(by glennmichael123 <gtorregosa@gmail.com>)_
+
+## Contributors
+
+- _glennmichael123 <gtorregosa@gmail.com>_
+
 [Compare changes](https://github.com/stacksjs/ts-medium-editor/compare/v0.2.0...v0.2.1)
 
 ## 🐛 Bug Fixes
