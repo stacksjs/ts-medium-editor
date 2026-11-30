@@ -201,7 +201,8 @@ export class Toolbar implements MediumEditorExtension {
         const buttonName = typeof buttonConfig === 'string' ? buttonConfig : buttonConfig.name
 
         // First, ensure the extension exists by calling addBuiltInExtension
-        this.editor.addBuiltInExtension(buttonName)
+        // The Link form is built here, so it needs the editor's `anchor` options here.
+        this.editor.addBuiltInExtension(buttonName, buttonName === 'anchor' && this.editor.options?.anchor ? this.editor.options.anchor : undefined)
 
         // Now get the extension and add its form if it has one
         const extension = this.editor.getExtensionByName(buttonName)

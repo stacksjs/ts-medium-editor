@@ -162,7 +162,8 @@ export interface KeyboardCommandsOptions {
 }
 
 export interface KeyboardCommand {
-  command: string
+  /** The action to run, or `false` to swallow the chord. */
+  command: string | false
   key: string
   meta?: boolean
   shift?: boolean

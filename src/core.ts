@@ -604,8 +604,12 @@ export class MediumEditor {
     try {
       // Use execCommand with proper error handling
       let success = false
+      const block = /^append-([a-z][a-z0-9]*)$/i.exec(action)
 
-      switch (action) {
+      switch (block ? 'append' : action) {
+        case 'append':
+        success = this.toggleBlock(block![1]!)
+        break
         case 'bold':
         case 'italic':
         case 'underline':
@@ -676,6 +680,9 @@ export class MediumEditor {
       }
 
       // Trigger a content change check after successful formatting
+      if (success && /^insert(?:un)?orderedlist$/i.test(action))
+        this.liftListsOutOfParagraphs()
+
       if (success) {
         setTimeout(() => {
           this.checkContentChanged()
@@ -688,6 +695,89 @@ export class MediumEditor {
     catch (error) {
       console.warn('execCommand failed:', error)
       return false
+    }
+  }
+
+  /**
+   * The `append-<tag>` actions the toolbar's block buttons send (Heading,
+   * Subheading, Quote): format the selection's block as `tag`, or undo it when
+   * the block already has it. A quote is lifted with `outdent`, because
+   * `formatBlock` to a paragraph inside a blockquote keeps the quote around it.
+   */
+  private toggleBlock(tagName: string): boolean {
+    const doc = this.options.ownerDocument!
+    const tag = tagName.toLowerCase()
+    const isBlock = (node: HTMLElement): boolean => /^(?:P|H[1-6]|PRE|LI|DIV|BLOCKQUOTE)$/.test(node.nodeName)
+    if (tag === 'blockquote') {
+      if (!this.selectionAncestor(node => node.nodeName === 'BLOCKQUOTE'))
+        return doc.execCommand('formatBlock', false, 'blockquote')
+      // Outdent leaves the quote's text loose in the editor; it goes back into a paragraph.
+      const lifted = doc.execCommand('outdent', false)
+      if (lifted && !this.selectionAncestor(isBlock))
+        doc.execCommand('formatBlock', false, 'p')
+      return lifted
+    }
+    const current = this.selectionAncestor(isBlock)
+    return doc.execCommand('formatBlock', false, current?.nodeName.toLowerCase() === tag ? 'p' : tag)
+  }
+
+  /**
+   * The nearest element around the selection's start that passes `test`, if
+   * it sits inside an editor element. One a command has just detached from the
+   * page does not count.
+   */
+  private selectionAncestor(test: (element: HTMLElement) => boolean): HTMLElement | null {
+    const selection = window.getSelection()
+    if (!selection || selection.rangeCount === 0)
+      return null
+    let found: HTMLElement | null = null
+    let node: Node | null = selection.getRangeAt(0).startContainer
+    while (node) {
+      if (this.elements.includes(node as HTMLElement))
+        return found
+      if (!found && node.nodeType === Node.ELEMENT_NODE && test(node as HTMLElement))
+        found = node as HTMLElement
+      node = node.parentNode
+    }
+    return null
+  }
+
+  /**
+   * Move lists out of the paragraphs `insertUnorderedList` and
+   * `insertOrderedList` leave them in: Chrome turns `<p>text</p>` into
+   * `<p><ul><li>text</li></ul></p>`, which is invalid HTML. Whatever else the
+   * paragraph held stays in a paragraph, on its own side of the list; one left
+   * empty is removed. The selection is put back where it was.
+   */
+  private liftListsOutOfParagraphs(): void {
+    const doc = this.options.ownerDocument!
+    const selection = window.getSelection()
+    const saved = selection && selection.rangeCount > 0
+      ? [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset] as const
+      : null
+    const meaningful = (element: HTMLElement): boolean => Boolean(element.textContent?.trim() || element.querySelector('img, video, iframe'))
+
+    for (const element of this.elements) {
+      for (const list of Array.from(element.querySelectorAll<HTMLElement>('p > ul, p > ol'))) {
+        const paragraph = list.parentElement!
+        const rest = doc.createElement('p')
+        while (list.nextSibling)
+          rest.appendChild(list.nextSibling)
+        paragraph.after(list)
+        if (meaningful(rest))
+          list.after(rest)
+        if (!meaningful(paragraph))
+          paragraph.remove()
+      }
+    }
+
+    if (saved && saved[0]?.isConnected && saved[2]?.isConnected) {
+      try {
+        selection!.setBaseAndExtent(saved[0], saved[1], saved[2], saved[3])
+      }
+      catch {
+        // A selection the browser will not take back stays where it fell.
+      }
     }
   }
 
@@ -887,6 +977,13 @@ export class MediumEditor {
       const toolbar = new Toolbar(toolbarOptions, container, this as any)
       toolbar.init()
       this.extensions.toolbar = toolbar
+    }
+
+    // Keyboard shortcuts, only when asked for: without the option the browser's own apply.
+    if (this.options.keyboardCommands) {
+      const keyboardCommands = new KeyboardCommands(this as any, this.options.keyboardCommands)
+      keyboardCommands.init()
+      this.extensions.keyboardCommands = keyboardCommands
     }
 
     // Initialize built-in placeholder extension if enabled

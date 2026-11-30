@@ -26,6 +26,10 @@ export class KeyboardCommands implements MediumEditorExtension {
         event.preventDefault()
         event.stopPropagation()
 
+        // `command: false` only swallows the chord, so the browser does not apply it either.
+        if (command.command === false)
+          return
+
         // Execute the command
         if (this.editor.execAction) {
           this.editor.execAction(command.command)
