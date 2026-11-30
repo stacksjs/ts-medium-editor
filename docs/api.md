@@ -501,12 +501,26 @@ interface KeyboardCommandsOptions {
 }
 
 interface KeyboardCommand {
-  command: string // Command name
+  command: string | false // Action to run, or false to swallow the chord
   key: string // Key identifier
   meta?: boolean // Meta/Cmd key
   shift?: boolean // Shift key
   alt?: boolean // Alt key
 }
+```
+
+The shortcuts apply only when `keyboardCommands` is set; without it the browser's own handle the keys. A command of `false` prevents the chord and does nothing, which is how an editor that cannot keep a format (Markdown has no underline) stops the browser applying it:
+
+```typescript
+new MediumEditor('.editor', {
+  keyboardCommands: {
+    commands: [
+      { command: 'bold', key: 'b', meta: true },
+      { command: 'italic', key: 'i', meta: true },
+      { command: false, key: 'u', meta: true },
+    ],
+  },
+})
 ```
 
 ### SelectionState
