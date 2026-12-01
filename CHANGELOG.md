@@ -1,3 +1,13 @@
+[Compare changes](https://github.com/stacksjs/ts-medium-editor/compare/v0.2.2...v0.2.3)
+
+## 🐛 Bug Fixes
+
+- make contributor Git hooks opt-in ([dd0fbf2](https://github.com/stacksjs/ts-medium-editor/commit/dd0fbf2)) _(by Chris Breuer)_ ([stacksjs/stacks#3383](https://github.com/stacksjs/stacks/issues/3383))
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/ts-medium-editor/compare/v0.2.1...v0.2.2)
 
 ## 🐛 Bug Fixes
