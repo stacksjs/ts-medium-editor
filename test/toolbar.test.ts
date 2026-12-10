@@ -219,6 +219,231 @@ describe('Toolbar', () => {
 
       execActionSpy.mockRestore()
     })
+
+    it('prevents mousedown on toolbar buttons from blurring the editor while allowing form inputs', () => {
+      const editor = helpers.newMediumEditor('.editor', {
+        toolbar: { buttons: ['bold', 'anchor'], static: true },
+      })
+      const toolbarEl = (editor.getExtensionByName('toolbar') as any).getToolbarElement() as HTMLElement
+      const boldButton = toolbarEl.querySelector('[data-action="bold"]') as HTMLElement
+      const linkInput = toolbarEl.querySelector('.medium-editor-toolbar-input') as HTMLElement
+
+      const buttonDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      boldButton.dispatchEvent(buttonDown)
+      expect(buttonDown.defaultPrevented).toBe(true)
+
+      const inputDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      linkInput.dispatchEvent(inputDown)
+      expect(inputDown.defaultPrevented).toBe(false)
+    })
+
+    it('focuses an empty unfocused static editor and toggles bold on and off cleanly', async () => {
+      el.innerHTML = ''
+      window.getSelection()?.removeAllRanges()
+
+      const typingState: Record<string, boolean> = { bold: false, italic: false }
+      const ownExec = Object.getOwnPropertyDescriptor(document, 'execCommand')
+      const ownQuery = Object.getOwnPropertyDescriptor(document, 'queryCommandState')
+      Object.defineProperty(document, 'execCommand', {
+        configurable: true,
+        writable: true,
+        value: (command: string) => {
+          if (command in typingState)
+            typingState[command] = !typingState[command]
+          return true
+        },
+      })
+      Object.defineProperty(document, 'queryCommandState', {
+        configurable: true,
+        writable: true,
+        value: (command: string) => Boolean(typingState[command]),
+      })
+
+      try {
+        const editor = helpers.newMediumEditor('.editor', {
+          toolbar: { buttons: ['bold', 'italic'], static: true, updateOnEmptySelection: true },
+        })
+        const toolbarEl = (editor.getExtensionByName('toolbar') as any).getToolbarElement() as HTMLElement
+        const boldButton = toolbarEl.querySelector('[data-action="bold"]') as HTMLElement
+
+        fireEvent(boldButton, 'click')
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const selection = window.getSelection()
+        expect(selection?.rangeCount).toBe(1)
+        expect(el.contains(selection!.getRangeAt(0).commonAncestorContainer)).toBe(true)
+        expect(boldButton.classList.contains('medium-editor-button-active')).toBe(true)
+        expect(boldButton.getAttribute('aria-pressed')).toBe('true')
+
+        // Immediate second click toggles bold back off without being dropped by debounce
+        fireEvent(boldButton, 'click')
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        expect(boldButton.classList.contains('medium-editor-button-active')).toBe(false)
+        expect(boldButton.getAttribute('aria-pressed')).toBe('false')
+      }
+      finally {
+        if (ownExec) Object.defineProperty(document, 'execCommand', ownExec)
+        else delete (document as any).execCommand
+        if (ownQuery) Object.defineProperty(document, 'queryCommandState', ownQuery)
+        else delete (document as any).queryCommandState
+      }
+    })
+
+    it('toggles bold off and italic on at a trailing space inside bold text', async () => {
+      el.innerHTML = '<p><b>bold\u00A0</b></p>'
+      const boldText = el.querySelector('b')!.firstChild!
+      const caret = document.createRange()
+      caret.setStart(boldText, boldText.textContent!.length)
+      caret.collapse(true)
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(caret)
+
+      const typingState: Record<string, boolean> = { bold: true, italic: false }
+      const ownExec = Object.getOwnPropertyDescriptor(document, 'execCommand')
+      const ownQuery = Object.getOwnPropertyDescriptor(document, 'queryCommandState')
+      Object.defineProperty(document, 'execCommand', {
+        configurable: true,
+        writable: true,
+        value: (command: string) => {
+          if (command in typingState)
+            typingState[command] = !typingState[command]
+          return true
+        },
+      })
+      Object.defineProperty(document, 'queryCommandState', {
+        configurable: true,
+        writable: true,
+        value: (command: string) => Boolean(typingState[command]),
+      })
+
+      try {
+        const editor = helpers.newMediumEditor('.editor', {
+          toolbar: { buttons: ['bold', 'italic'], static: true, updateOnEmptySelection: true },
+        })
+        const toolbarEl = (editor.getExtensionByName('toolbar') as any).getToolbarElement() as HTMLElement
+        const boldButton = toolbarEl.querySelector('[data-action="bold"]') as HTMLElement
+        const italicButton = toolbarEl.querySelector('[data-action="italic"]') as HTMLElement
+
+        editor.checkSelection()
+        expect(boldButton.classList.contains('medium-editor-button-active')).toBe(true)
+
+        // Toggle bold off and italic on back-to-back while DOM ancestor is still <b>
+        fireEvent(boldButton, 'click')
+        fireEvent(italicButton, 'click')
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        expect(boldButton.classList.contains('medium-editor-button-active')).toBe(false)
+        expect(boldButton.getAttribute('aria-pressed')).toBe('false')
+        expect(italicButton.classList.contains('medium-editor-button-active')).toBe(true)
+        expect(italicButton.getAttribute('aria-pressed')).toBe('true')
+      }
+      finally {
+        if (ownExec) Object.defineProperty(document, 'execCommand', ownExec)
+        else delete (document as any).execCommand
+        if (ownQuery) Object.defineProperty(document, 'queryCommandState', ownQuery)
+        else delete (document as any).queryCommandState
+      }
+    })
+
+    it('updates block active states on collapsed carets and clears when selection leaves editor', () => {
+      el.innerHTML = '<h2>Heading</h2><ul><li>Item</li></ul>'
+      const editor = helpers.newMediumEditor('.editor', {
+        toolbar: {
+          static: true,
+          updateOnEmptySelection: true,
+          buttons: [
+            { name: 'bold', aria: 'Bold', contentDefault: 'B' },
+            { name: 'h2', aria: 'Heading', contentDefault: 'H2' },
+            { name: 'unorderedlist', aria: 'Bulleted list', contentDefault: 'UL' },
+            { name: 'anchor', aria: 'Link', contentDefault: 'L' },
+          ],
+        },
+      })
+
+      const toolbarEl = (editor.getExtensionByName('toolbar') as any).getToolbarElement() as HTMLElement
+      const boldBtn = toolbarEl.querySelector('[data-action="bold"]') as HTMLElement
+      const h2Btn = toolbarEl.querySelector('[data-action="h2"]') as HTMLElement
+      const listBtn = toolbarEl.querySelector('[data-action="unorderedlist"]') as HTMLElement
+      const linkBtn = toolbarEl.querySelector('[data-action="anchor"]') as HTMLElement
+
+      expect(boldBtn.getAttribute('aria-pressed')).toBe('false')
+      expect(h2Btn.getAttribute('aria-pressed')).toBe('false')
+      expect(listBtn.getAttribute('aria-pressed')).toBe('false')
+      expect(linkBtn.hasAttribute('aria-pressed')).toBe(false)
+
+      const sel = window.getSelection()!
+      const h2Range = document.createRange()
+      h2Range.setStart(el.querySelector('h2')!.firstChild!, 2)
+      h2Range.collapse(true)
+      sel.removeAllRanges()
+      sel.addRange(h2Range)
+      editor.checkSelection()
+
+      expect(h2Btn.classList.contains('medium-editor-button-active')).toBe(true)
+      expect(h2Btn.getAttribute('aria-pressed')).toBe('true')
+      expect(listBtn.classList.contains('medium-editor-button-active')).toBe(false)
+
+      const liRange = document.createRange()
+      liRange.setStart(el.querySelector('li')!.firstChild!, 1)
+      liRange.collapse(true)
+      sel.removeAllRanges()
+      sel.addRange(liRange)
+      editor.checkSelection()
+
+      expect(h2Btn.classList.contains('medium-editor-button-active')).toBe(false)
+      expect(listBtn.classList.contains('medium-editor-button-active')).toBe(true)
+      expect(listBtn.getAttribute('aria-pressed')).toBe('true')
+
+      sel.removeAllRanges()
+      editor.checkSelection()
+      expect(listBtn.classList.contains('medium-editor-button-active')).toBe(false)
+      expect(listBtn.getAttribute('aria-pressed')).toBe('false')
+    })
+
+    it('tracks collapsed inline toggles when queryCommandState is unavailable', async () => {
+      el.innerHTML = '<p><b>bold </b></p>'
+      const caret = document.createRange()
+      const textNode = el.querySelector('b')!.firstChild!
+      caret.setStart(textNode, textNode.textContent!.length)
+      caret.collapse(true)
+      const sel = window.getSelection()!
+      sel.removeAllRanges()
+      sel.addRange(caret)
+
+      const ownExec = Object.getOwnPropertyDescriptor(document, 'execCommand')
+      Object.defineProperty(document, 'execCommand', {
+        configurable: true,
+        writable: true,
+        value: () => true,
+      })
+
+      try {
+        const editor = helpers.newMediumEditor('.editor', {
+          toolbar: { buttons: ['bold'], static: true, updateOnEmptySelection: true },
+        })
+        const toolbarEl = (editor.getExtensionByName('toolbar') as any).getToolbarElement() as HTMLElement
+        const boldButton = toolbarEl.querySelector('[data-action="bold"]') as HTMLElement
+
+        editor.checkSelection()
+        expect(boldButton.classList.contains('medium-editor-button-active')).toBe(true)
+
+        fireEvent(boldButton, 'click')
+        await new Promise(resolve => setTimeout(resolve, 25))
+        expect(boldButton.classList.contains('medium-editor-button-active')).toBe(false)
+        expect(boldButton.getAttribute('aria-pressed')).toBe('false')
+
+        fireEvent(boldButton, 'click')
+        await new Promise(resolve => setTimeout(resolve, 25))
+        expect(boldButton.classList.contains('medium-editor-button-active')).toBe(true)
+        expect(boldButton.getAttribute('aria-pressed')).toBe('true')
+      }
+      finally {
+        if (ownExec) Object.defineProperty(document, 'execCommand', ownExec)
+        else delete (document as any).execCommand
+      }
+    })
   })
 
   describe('Custom Buttons', () => {

@@ -25,6 +25,34 @@ const TOGGLE_ACTIONS = new Set([
   'justifyFull',
 ])
 
+// Inline formatting commands whose pending collapsed-caret state lives in
+// the browser's `TypingStyle` (`document.queryCommandState`) before any DOM
+// wrapper tag is created or split.
+const INLINE_QUERY_ACTIONS = new Set([
+  'bold',
+  'italic',
+  'underline',
+  'strikethrough',
+  'superscript',
+  'subscript',
+])
+
+const ACTION_TAG_NAMES: Record<string, readonly string[]> = {
+  bold: ['STRONG', 'B'],
+  italic: ['EM', 'I'],
+  underline: ['U'],
+  strikethrough: ['S', 'STRIKE', 'DEL'],
+  superscript: ['SUP'],
+  subscript: ['SUB'],
+  anchor: ['A'],
+  h2: ['H2'],
+  h3: ['H3'],
+  quote: ['BLOCKQUOTE'],
+  pre: ['PRE'],
+  unorderedlist: ['UL'],
+  orderedlist: ['OL'],
+}
+
 export class Toolbar implements MediumEditorExtension {
   name = 'toolbar'
   options: ToolbarOptions
@@ -33,15 +61,21 @@ export class Toolbar implements MediumEditorExtension {
   container: HTMLElement
   editor?: any // Reference to the MediumEditor instance
   private customActions: Map < string, () => void> = new Map() // Store function actions
-  private lastClickTime = 0 // Debouncing mechanism
-  private minClickInterval = 100 // Reduced from 300ms to 100ms for better responsiveness
   private isFormattingInProgress = false // Flag to prevent flickering during formatting
+  private lastSavedRange: Range | null = null
+  private pendingInlineState: {
+    container: Node
+    offset: number
+    html: string
+    states: Map<string, boolean>
+  } | null = null
   // Bound handlers for window-level reposition listeners (visualViewport
   // changes when the iOS keyboard opens/closes or the user pinch-zooms,
   // and touchend after the user finishes dragging the iOS selection
   // handles). Held on the instance so destroy() can remove them.
   private boundReposition?: () => void
   private boundTouchReposition?: () => void
+  private boundSelectionChange?: () => void
 
   constructor(options: ToolbarOptions = {}, container: HTMLElement = document.body, editor?: any) {
     this.options = {
@@ -77,6 +111,11 @@ export class Toolbar implements MediumEditorExtension {
     if (this.boundTouchReposition && typeof document !== 'undefined') {
       document.removeEventListener('touchend', this.boundTouchReposition, true)
     }
+    if (this.boundSelectionChange) {
+      this.getOwnerDocument().removeEventListener('selectionchange', this.boundSelectionChange)
+    }
+    this.lastSavedRange = null
+    this.pendingInlineState = null
     if (this.toolbar) {
       this.toolbar.remove()
     }
@@ -371,10 +410,10 @@ export class Toolbar implements MediumEditorExtension {
         button.setAttribute('aria-label', buttonConfig.aria)
       }
 
-      // Custom buttons can opt into the toggle pattern by setting
-      // `buttonConfig.toggle = true`. Defaults off so one-shot custom
-      // actions don't get a misleading "not pressed" announcement.
-      if (buttonConfig.toggle) {
+      // Built-in toggle actions default to `aria-pressed="false"` even when
+      // customized with project icons; non-built-in custom buttons opt in
+      // via `buttonConfig.toggle = true` (or opt out via `toggle = false`).
+      if (buttonConfig.toggle ?? TOGGLE_ACTIONS.has(buttonConfig.name)) {
         button.setAttribute('aria-pressed', 'false')
       }
 
@@ -407,6 +446,18 @@ export class Toolbar implements MediumEditorExtension {
       // eslint-disable-next-line no-console
       // console.log('Toolbar buttons found:', this.buttons.length)
 
+      // Prevent clicking a toolbar button from shifting focus out of the
+      // contenteditable surface, which would discard a collapsed caret's
+      // pending typing style in WebKit/Blink. Form controls (e.g. the link
+      // URL input) still need native focus on mousedown.
+      this.toolbar.addEventListener('mousedown', (event) => {
+        const target = event.target as HTMLElement | null
+        if (target && typeof target.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"]')) {
+          return
+        }
+        event.preventDefault()
+      })
+
       this.toolbar.addEventListener('click', (event) => {
         this.handleToolbarClick(event)
       })
@@ -417,6 +468,19 @@ export class Toolbar implements MediumEditorExtension {
       this.toolbar.addEventListener('keydown', (event) => {
         this.handleToolbarKeydown(event as KeyboardEvent)
       })
+
+      if (this.options.static || this.options.updateOnEmptySelection) {
+        const syncState = () => {
+          this.checkState()
+        }
+        this.boundSelectionChange = syncState
+        this.getOwnerDocument().addEventListener('selectionchange', syncState)
+        if (this.editor && typeof this.editor.subscribe === 'function') {
+          this.editor.subscribe('editableKeyup', syncState)
+          this.editor.subscribe('focus', syncState)
+          this.editor.subscribe('blur', syncState)
+        }
+      }
 
       // Static toolbars don't need viewport-aware repositioning — they sit
       // in normal flow and never use absolute coordinates.
@@ -559,37 +623,33 @@ export class Toolbar implements MediumEditorExtension {
             event.preventDefault()
             event.stopPropagation()
 
-            // Debouncing: prevent rapid successive clicks
-            const currentTime = Date.now()
-            if (currentTime - this.lastClickTime < this.minClickInterval) {
-              // eslint-disable-next-line no-console
-              // console.log(`🚫 Click debounced for action "${action}" (too soon after last click)`)
-              return
-            }
-            this.lastClickTime = currentTime
-
-            // eslint-disable-next-line no-console
-            // console.log(`🔘 Button click started:`, action)
-
             // Check for custom function action first
             const customAction = this.customActions.get(action)
             if (customAction) {
-              // eslint-disable-next-line no-console
-              // console.log(`Executing custom action for: ${action}`)
               customAction()
               return
             }
+
+            // Ensure the editor holds focus and a valid selection (focusing and
+            // placing a collapsed caret when a static toolbar button is clicked
+            // before the user has clicked inside the editable surface).
+            this.ensureSelectionInEditor()
+
+            const preSelection = this.getContentWindow().getSelection()
+            const preRange = preSelection && preSelection.rangeCount > 0 && this.isSelectionInEditor(preSelection)
+              ? preSelection.getRangeAt(0)
+              : null
+            const wasCollapsed = Boolean(preRange?.collapsed)
+            const wasActiveBefore = wasCollapsed && preRange ? this.isSelectionFormatted(preRange, action) : false
 
             // Check if there's a specific extension for this action
             if (this.editor) {
               const extension = this.editor.getExtensionByName(action)
               if (extension && typeof extension.handleClick === 'function') {
-                // eslint-disable-next-line no-console
-                // console.log(`🎯 Delegating to ${action} extension's handleClick method`)
                 try {
-                  const _result = extension.handleClick(event)
-                  // eslint-disable-next-line no-console
-                  // console.log(`Extension ${action} handleClick result:`, result)
+                  extension.handleClick(event)
+                  this.syncCollapsedInlineToggle(action, wasCollapsed, wasActiveBefore)
+                  this.updateButtonStates()
                   return
                 }
                 catch (error) {
@@ -601,7 +661,7 @@ export class Toolbar implements MediumEditorExtension {
             }
 
             // Get current selection and validate it
-            const selection = window.getSelection()
+            const selection = this.getContentWindow().getSelection()
             if (!selection || selection.rangeCount === 0) {
               // eslint-disable-next-line no-console
               console.warn('No selection available')
@@ -691,18 +751,15 @@ export class Toolbar implements MediumEditorExtension {
               // eslint-disable-next-line no-console
               console.log(`Editor execAction result: ${commandSuccess}`)
 
-              // If execAction succeeded, we can complete the operation
               if (commandSuccess) {
-                // eslint-disable-next-line no-console
-                console.log(`✅ Editor execAction successful for ${action}`)
                 success = true
+                this.syncCollapsedInlineToggle(action, wasCollapsed, wasActiveBefore)
+                this.isFormattingInProgress = false
+                this.updateButtonStates()
 
-                // Clear the formatting flag and update button states
+                // Re-sync after editor execAction's async checkSelection tick
                 setTimeout(() => {
-                  this.isFormattingInProgress = false
                   this.updateButtonStates()
-                  // eslint-disable-next-line no-console
-                  console.log('✅ Button states updated after editor execAction')
                 }, 10)
 
                 return
@@ -1220,21 +1277,34 @@ export class Toolbar implements MediumEditorExtension {
               this.toolbar.style.position = 'static'
             }
 
-            const selection = window.getSelection()
-            if (!selection || selection.rangeCount === 0 || selection.toString().trim() === '') {
-              // No selection, hide the toolbar (but not for static toolbars)
+            const selection = this.getContentWindow().getSelection()
+            if (!selection || selection.rangeCount === 0 || !this.isSelectionInEditor(selection)) {
+              this.pendingInlineState = null
+              if (this.options.static || this.options.updateOnEmptySelection) {
+                this.clearButtonStates()
+              }
               if (!this.options.static) {
                 this.hideToolbar()
               }
               return
             }
 
-            // Check if the selection is within this editor's elements
-            if (!this.isSelectionInEditor(selection)) {
-              // Selection is not in this editor, hide the toolbar (but not for static toolbars)
-              if (!this.options.static) {
+            const range = selection.getRangeAt(0)
+            this.lastSavedRange = range.cloneRange()
+            this.prunePendingInlineState(range)
+
+            if (range.collapsed || selection.toString().trim() === '') {
+              if (!this.options.static && !this.options.updateOnEmptySelection) {
                 this.hideToolbar()
+                return
               }
+              if (this.options.static) {
+                this.updateButtonStates()
+                return
+              }
+              this.showToolbar()
+              this.updateButtonStates()
+              this.positionToolbar()
               return
             }
 
@@ -1246,6 +1316,143 @@ export class Toolbar implements MediumEditorExtension {
 
             // Position the toolbar based on current selection
             this.positionToolbar()
+          }
+
+          private getOwnerDocument(): Document {
+            return this.editor?.options?.ownerDocument || document
+          }
+
+          private getContentWindow(): Window {
+            return this.editor?.options?.contentWindow || window
+          }
+
+          private findEditorElementForNode(node: Node | null): HTMLElement | null {
+            if (!node || !this.editor?.elements?.length) {
+              return null
+            }
+            for (const element of this.editor.elements as HTMLElement[]) {
+              if (element === node || element.contains(node)) {
+                return element
+              }
+            }
+            return null
+          }
+
+          private ensureSelectionInEditor(): void {
+            const win = this.getContentWindow()
+            const doc = this.getOwnerDocument()
+            const selection = win.getSelection()
+            if (!selection) {
+              return
+            }
+
+            if (selection.rangeCount > 0 && this.isSelectionInEditor(selection)) {
+              const currentRange = selection.getRangeAt(0)
+              const editorElement = this.findEditorElementForNode(currentRange.commonAncestorContainer)
+              if (editorElement && doc.activeElement !== editorElement) {
+                const saved = currentRange.cloneRange()
+                editorElement.focus()
+                if (selection.rangeCount === 0 || !this.isSelectionInEditor(selection)) {
+                  selection.removeAllRanges()
+                  selection.addRange(saved)
+                }
+              }
+              return
+            }
+
+            if (!this.options.static || !this.editor?.elements?.length) {
+              return
+            }
+
+            const savedTarget = this.lastSavedRange
+              ? this.findEditorElementForNode(this.lastSavedRange.commonAncestorContainer)
+              : null
+            if (savedTarget && this.lastSavedRange && savedTarget.getAttribute('contenteditable') !== 'false') {
+              const restored = this.lastSavedRange.cloneRange()
+              savedTarget.focus()
+              selection.removeAllRanges()
+              selection.addRange(restored)
+              return
+            }
+
+            const firstEditable = (this.editor.elements as HTMLElement[]).find(
+              el => el.getAttribute('contenteditable') !== 'false',
+            )
+            if (!firstEditable) {
+              return
+            }
+
+            firstEditable.focus()
+            if (selection.rangeCount === 0 || !this.isSelectionInEditor(selection)) {
+              const end = doc.createRange()
+              end.selectNodeContents(firstEditable)
+              end.collapse(false)
+              selection.removeAllRanges()
+              selection.addRange(end)
+            }
+            if (selection.rangeCount > 0) {
+              this.lastSavedRange = selection.getRangeAt(0).cloneRange()
+            }
+          }
+
+          private syncCollapsedInlineToggle(action: string, wasCollapsed: boolean, wasActiveBefore: boolean): void {
+            if (!wasCollapsed || !INLINE_QUERY_ACTIONS.has(action)) {
+              return
+            }
+            const doc = this.getOwnerDocument()
+            if (typeof doc.queryCommandState === 'function') {
+              return
+            }
+            const selection = this.getContentWindow().getSelection()
+            if (!selection || selection.rangeCount === 0 || !this.isSelectionInEditor(selection)) {
+              return
+            }
+            const range = selection.getRangeAt(0)
+            if (!range.collapsed) {
+              this.pendingInlineState = null
+              return
+            }
+            const editorElement = this.findEditorElementForNode(range.startContainer)
+            const html = editorElement?.innerHTML ?? ''
+            if (
+              !this.pendingInlineState
+              || this.pendingInlineState.container !== range.startContainer
+              || this.pendingInlineState.offset !== range.startOffset
+              || this.pendingInlineState.html !== html
+            ) {
+              this.pendingInlineState = {
+                container: range.startContainer,
+                offset: range.startOffset,
+                html,
+                states: new Map(),
+              }
+            }
+            this.pendingInlineState.states.set(action, !wasActiveBefore)
+          }
+
+          private prunePendingInlineState(range: Range): void {
+            if (!this.pendingInlineState) {
+              return
+            }
+            const editorElement = this.findEditorElementForNode(range.startContainer)
+            const html = editorElement?.innerHTML ?? ''
+            if (
+              !range.collapsed
+              || this.pendingInlineState.container !== range.startContainer
+              || this.pendingInlineState.offset !== range.startOffset
+              || this.pendingInlineState.html !== html
+            ) {
+              this.pendingInlineState = null
+            }
+          }
+
+          private clearButtonStates(): void {
+            this.buttons.forEach((button) => {
+              button.classList.remove('medium-editor-button-active')
+              if (button.hasAttribute('aria-pressed')) {
+                button.setAttribute('aria-pressed', 'false')
+              }
+            })
           }
 
           private isSelectionInEditor(selection: Selection): boolean {
@@ -1534,170 +1741,95 @@ export class Toolbar implements MediumEditorExtension {
             // eslint-disable-next-line no-console
             // console.log('🔄 Updating button states...')
 
-            const selection = window.getSelection()
-            if (!selection || selection.rangeCount === 0) {
-              // eslint-disable-next-line no-console
-              // console.log('No selection - clearing all button states')
-              // If no selection, clear all active states
-              this.buttons.forEach((button) => {
-                button.classList.remove('medium-editor-button-active')
-                if (button.hasAttribute('aria-pressed')) {
-                  button.setAttribute('aria-pressed', 'false')
-                }
-              })
+            const selection = this.getContentWindow().getSelection()
+            if (!selection || selection.rangeCount === 0 || !this.isSelectionInEditor(selection)) {
+              this.clearButtonStates()
               return
             }
 
             const range = selection.getRangeAt(0)
-            // eslint-disable-next-line no-console
-            // console.log('Current selection for button state check:', {
-              //   text: range.toString(),
-              //   collapsed: range.collapsed,
-              // })
+            this.prunePendingInlineState(range)
 
-              // Check each button and update its active state based on current selection
-              this.buttons.forEach((button) => {
-                const action = button.getAttribute('data-action')
-                if (action) {
-                  const isActive = this.isSelectionFormatted(range, action)
-                  // eslint-disable-next-line no-console
-                  // console.log(`Button "${action}" should be active: ${isActive}`)
-
-                  if (isActive) {
-                    button.classList.add('medium-editor-button-active')
-                    if (button.hasAttribute('aria-pressed')) {
-                      button.setAttribute('aria-pressed', 'true')
-                    }
-                  }
-                  else {
-                    button.classList.remove('medium-editor-button-active')
-                    if (button.hasAttribute('aria-pressed')) {
-                      button.setAttribute('aria-pressed', 'false')
-                    }
+            // Check each button and update its active state based on current selection
+            this.buttons.forEach((button) => {
+              const action = button.getAttribute('data-action')
+              if (action) {
+                const isActive = this.isSelectionFormatted(range, action)
+                if (isActive) {
+                  button.classList.add('medium-editor-button-active')
+                  if (button.hasAttribute('aria-pressed')) {
+                    button.setAttribute('aria-pressed', 'true')
                   }
                 }
-              })
+                else {
+                  button.classList.remove('medium-editor-button-active')
+                  if (button.hasAttribute('aria-pressed')) {
+                    button.setAttribute('aria-pressed', 'false')
+                  }
+                }
+              }
+            })
+          }
+
+          private isSelectionFormatted(range: Range, action: string): boolean {
+            if (range.collapsed && INLINE_QUERY_ACTIONS.has(action)) {
+              const doc = this.getOwnerDocument()
+              if (typeof doc.queryCommandState === 'function') {
+                try {
+                  return doc.queryCommandState(action)
+                }
+                catch {
+                  // Fall through to pending state or DOM inspection
+                }
+              }
+              if (this.pendingInlineState?.states.has(action)) {
+                return this.pendingInlineState.states.get(action)!
+              }
             }
 
-            private isSelectionFormatted(range: Range, action: string): boolean {
-              // Check if the current selection is within a formatting element
-              // We need to check multiple nodes since the selection might span across elements
+            const expectedTags = ACTION_TAG_NAMES[action]
+            if (!expectedTags) {
+              return false
+            }
 
-              const nodesToCheck = [
+            const nodesToCheck = [
               range.commonAncestorContainer,
               range.startContainer,
               range.endContainer,
-              ]
+            ]
 
-              // eslint-disable-next-line no-console
-              // console.log(`Checking formatting for "${action}" across ${nodesToCheck.length} nodes:`)
-
-              // Track all formatting found in the hierarchy
-              const foundFormatting = {
-                bold: false,
-                italic: false,
-                underline: false,
+            for (let i = 0; i < nodesToCheck.length; i++) {
+              let currentNode: Node | null = nodesToCheck[i]
+              if (currentNode.nodeType === Node.TEXT_NODE) {
+                currentNode = currentNode.parentNode
               }
 
-              for (let i = 0; i < nodesToCheck.length; i++) {
-                let currentNode: Node | null = nodesToCheck[i]
+              let depth = 0
+              while (currentNode && currentNode !== document.body && currentNode.nodeType === Node.ELEMENT_NODE && depth < 25) {
+                const element = currentNode as HTMLElement
+                if (this.editor?.elements?.includes(element)) {
+                  break
+                }
+                if (expectedTags.includes(element.tagName)) {
+                  return true
+                }
+                currentNode = currentNode.parentNode
+                depth++
+              }
+            }
 
-                // eslint-disable-next-line no-console
-                // console.log(`  Node ${i + 1}:`, {
-                  //   nodeType: currentNode.nodeType,
-                  //   nodeName: currentNode.nodeName,
-                  //   textContent: `${currentNode.textContent?.substring(0, 50)}...`,
-                  // })
+            if (!range.collapsed) {
+              const selectedContent = range.cloneContents()
+              const tempDiv = this.getOwnerDocument().createElement('div')
+              tempDiv.appendChild(selectedContent)
+              const selector = expectedTags.map(tag => tag.toLowerCase()).join(', ')
+              if (selector && tempDiv.querySelector(selector)) {
+                return true
+              }
+            }
 
-                  // If it's a text node, start from its parent
-                  if (currentNode.nodeType === Node.TEXT_NODE) {
-                    currentNode = currentNode.parentNode
-                    // eslint-disable-next-line no-console
-                    // console.log(`    Text node parent:`, currentNode?.nodeName)
-                  }
-
-                  // Walk up the DOM tree to find all formatting elements
-                  let depth = 0
-                  while (currentNode && currentNode !== document.body && currentNode.nodeType === Node.ELEMENT_NODE && depth < 10) {
-                    const element = currentNode as HTMLElement
-
-                    // eslint-disable-next-line no-console
-                    // console.log(`    Checking element at depth ${depth}:`, {
-                      //   tagName: element.tagName,
-                      //   className: element.className,
-                      // })
-
-                      // Check for all formatting types in the hierarchy
-                      if (element.tagName === 'STRONG' || element.tagName === 'B') {
-                        foundFormatting.bold = true
-                        // eslint-disable-next-line no-console
-                        // console.log(`    🔸 Found Bold formatting at depth ${depth}`)
-                      }
-
-                      if (element.tagName === 'EM' || element.tagName === 'I') {
-                        foundFormatting.italic = true
-                        // eslint-disable-next-line no-console
-                        // console.log(`    🔸 Found Italic formatting at depth ${depth}`)
-                      }
-
-                      if (element.tagName === 'U') {
-                        foundFormatting.underline = true
-                        // eslint-disable-next-line no-console
-                        // console.log(`    🔸 Found Underline formatting at depth ${depth}`)
-                      }
-
-                      currentNode = currentNode.parentNode
-                      depth++
-                    }
-                  }
-
-                  // Additional check: if the selection contains formatted content, check the selected text
-                  if (!range.collapsed) {
-                    const selectedContent = range.cloneContents()
-                    const tempDiv = document.createElement('div')
-                    tempDiv.appendChild(selectedContent)
-                    const html = tempDiv.innerHTML
-
-                    // eslint-disable-next-line no-console
-                    // console.log('Selected content HTML:', html)
-
-                    if (html.includes('<strong>') || html.includes('<b>')) {
-                      foundFormatting.bold = true
-                      // eslint-disable-next-line no-console
-                      // console.log('🔸 Found Bold formatting in selected content')
-                    }
-
-                    if (html.includes('<em>') || html.includes('<i>')) {
-                      foundFormatting.italic = true
-                      // eslint-disable-next-line no-console
-                      // console.log('🔸 Found Italic formatting in selected content')
-                    }
-
-                    if (html.includes('<u>')) {
-                      foundFormatting.underline = true
-                      // eslint-disable-next-line no-console
-                      // console.log('🔸 Found Underline formatting in selected content')
-                    }
-                  }
-
-                  // Log all found formatting
-                  // eslint-disable-next-line no-console
-                  // console.log('All formatting found:', foundFormatting)
-
-                  // Return result for the specific action being checked
-                  const result = foundFormatting[action as keyof typeof foundFormatting] || false
-
-                  // if (result) {
-                    // eslint-disable-next-line no-console
-                    // console.log(`✅ Selection HAS ${action} formatting`)
-                    // }
-                    // else {
-                      // eslint-disable-next-line no-console
-                      // console.log(`❌ Selection does NOT have ${action} formatting`)
-                      // }
-
-                      return result
-                    }
+            return false
+          }
 
                     private isEditorContentFormatted(action: string): boolean {
                       // Check if the entire editor content has the specified formatting

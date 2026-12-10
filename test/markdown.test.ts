@@ -20,6 +20,17 @@ describe('toMarkdown', () => {
   it('does not emit empty emphasis marks', () => {
     // `****` would render as literal asterisks rather than as emphasis.
     expect(toMarkdown('<p><strong></strong>text</p>')).toBe('text')
+    expect(toMarkdown('<p><strong>   </strong>text</p>')).toBe('text')
+    expect(toMarkdown('<p>a<strong> </strong>b</p>')).toBe('a b')
+  })
+
+  it('moves leading and trailing whitespace outside inline emphasis delimiters', () => {
+    expect(toMarkdown('<p><b>bold </b>plain</p>')).toBe('**bold** plain')
+    expect(toMarkdown('<p><b>bold&nbsp;</b>plain</p>')).toBe('**bold** plain')
+    expect(toMarkdown('<p>plain<strong> bold</strong></p>')).toBe('plain **bold**')
+    expect(toMarkdown('<p><i>italic&nbsp;</i>plain</p>')).toBe('_italic_ plain')
+    expect(toMarkdown('<p><b><i>both&nbsp;</i></b>plain</p>')).toBe('**_both_** plain')
+    expect(toMarkdown('<p><strong>one<br></strong>two</p>')).toBe('**one**  \ntwo')
   })
 
   it('converts links, and escapes parentheses that would close them early', () => {
