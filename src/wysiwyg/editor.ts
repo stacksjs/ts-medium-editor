@@ -46,6 +46,7 @@ import { htmlToJson, jsonToHtml } from './json'
 import { DEFAULT_FONT_SIZE, FONT_SIZES, fromMarkdown, isEmptyHtml, toMarkdown, ZERO_WIDTH_ANCHOR } from '../markdown'
 import { cleanPastedHtml, isBareUrl, normalizeUrl, sanitizeHtml } from './sanitize'
 import { handleMarkdownShortcut } from './shortcuts'
+import { MediumPlusMenu } from './ui/plus'
 import { createDefaultSlashCommands, SlashCommandMenu } from './ui/slash'
 import { DEFAULT_FLOATING_TOOLBAR, DEFAULT_STATIC_TOOLBAR, WysiwygToolbar } from './ui/toolbar'
 import { TriggerMenu } from './ui/triggers'
@@ -80,6 +81,7 @@ export class WysiwygEditor implements WysiwygEditorInstance {
   private toolbar: WysiwygToolbar | null = null
   private slashMenu: SlashCommandMenu | null = null
   private triggerMenu: TriggerMenu | null = null
+  private plusMenu: MediumPlusMenu | null = null
   private extensions: WysiwygExtension[]
   private customCommands = new Map<string, (editor: WysiwygEditorInstance, value?: unknown) => void>()
   private history: HistoryStack
@@ -192,6 +194,11 @@ export class WysiwygEditor implements WysiwygEditorInstance {
     // Trigger menu (`@mention`, `#tag`)
     if (options.triggers && options.triggers.length > 0) {
       this.triggerMenu = new TriggerMenu(this, options.triggers)
+    }
+
+    // Medium.com left-gutter `(+)` block inserter on empty lines
+    if (this.mode === 'medium') {
+      this.plusMenu = new MediumPlusMenu(this)
     }
 
     // Hydrate initial content
@@ -673,6 +680,7 @@ export class WysiwygEditor implements WysiwygEditorInstance {
     this.toolbar?.destroy()
     this.slashMenu?.destroy()
     this.triggerMenu?.destroy()
+    this.plusMenu?.destroy()
     this.hiddenInput?.remove()
     this.surface.remove()
     this.root.classList.remove('wysiwyg-root', `wysiwyg-mode-${this.mode}`, 'is-focused', 'is-disabled', 'is-readonly')
@@ -813,6 +821,7 @@ export class WysiwygEditor implements WysiwygEditorInstance {
   private syncToolbarState(): void {
     const state = this.getFormatState()
     this.toolbar?.syncState(state)
+    this.plusMenu?.sync()
     this.options.onSelectionChange?.(state)
     for (const ext of this.extensions) ext.onSelectionChange?.(state, this)
   }

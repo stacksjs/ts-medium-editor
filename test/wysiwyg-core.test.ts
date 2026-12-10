@@ -210,6 +210,16 @@ describe('WysiwygEditor Core, Form Input, History, Modes & Extensions', () => {
     expect(preview.hidden).toBe(false)
     expect(preview.textContent).toContain('https://stacksjs.org')
 
+    // Medium (+) left-gutter block inserter appears on empty lines
+    editor.setHtml('<p><br></p>')
+    setRange(editor.surface.querySelector('p')!, 0)
+    const plus = editor.root.querySelector<HTMLElement>('.wysiwyg-medium-plus')!
+    expect(plus.hidden).toBe(false)
+    plus.querySelector<HTMLButtonElement>('.wysiwyg-medium-plus-btn')!.click()
+    expect(plus.classList.contains('is-open')).toBe(true)
+    plus.querySelector<HTMLButtonElement>('[data-plus-action="hr"]')!.click()
+    expect(editor.surface.querySelector('hr')).not.toBeNull()
+
     editor.destroy()
   })
 
