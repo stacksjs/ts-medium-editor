@@ -46,13 +46,16 @@ export class Events {
   eventsCache: any[] = []
   execCommandListener?: (execInfo: any) => void
   lastMousedownTarget: EventTarget | null = null
-  InputEventOnContenteditableSupported: boolean = !util.isIE && !util.isEdge
+  InputEventOnContenteditableSupported = true
 
-  static readonly InputEventOnContenteditableSupported: boolean = !util.isIE && !util.isEdge
+  static get InputEventOnContenteditableSupported(): boolean {
+    return !util.isIE && !util.isEdge
+  }
 
   constructor(instance: any) {
     this.base = instance
     this.options = this.base.options
+    this.InputEventOnContenteditableSupported = !util.isIE && !util.isEdge
   }
 
   // DOM Event Handling

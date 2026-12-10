@@ -249,5 +249,6 @@ export class MarkdownShortcuts implements MediumEditorExtension {
 
   private notifyChange(editable: HTMLElement): void {
     this.editor.checkContentChanged(editable)
+    this.editor.checkSelection()
   }
 }

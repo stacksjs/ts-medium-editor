@@ -444,6 +444,104 @@ describe('Toolbar', () => {
         else delete (document as any).execCommand
       }
     })
+
+    it('matches Google Docs active button states across uniform, combined, mixed, boundary, and span-styled selections', () => {
+      el.innerHTML = '<p><strong><em>sdasdsadsada</em></strong></p><p><strong>bold</strong> plain</p><p><strong><em>both</em> boldOnly</strong></p><p><b style="font-weight: normal"><span style="font-weight: 700; font-style: italic">docs</span> normal</b></p>'
+      const editor = helpers.newMediumEditor('.editor', {
+        toolbar: {
+          static: true,
+          updateOnEmptySelection: true,
+          buttons: [
+            { name: 'bold', aria: 'Bold', contentDefault: 'B' },
+            { name: 'italic', aria: 'Italic', contentDefault: 'I' },
+          ],
+        },
+      })
+      const toolbarEl = (editor.getExtensionByName('toolbar') as any).getToolbarElement() as HTMLElement
+      const boldBtn = toolbarEl.querySelector('[data-action="bold"]') as HTMLElement
+      const italicBtn = toolbarEl.querySelector('[data-action="italic"]') as HTMLElement
+      const sel = window.getSelection()!
+      const paragraphs = el.querySelectorAll('p')
+
+      // 1. Direct text selection on bold+italic text lights up BOTH B and I
+      const p0EmText = paragraphs[0]!.querySelector('em')!.firstChild as Text
+      const r1 = document.createRange()
+      r1.setStart(p0EmText, 0)
+      r1.setEnd(p0EmText, p0EmText.data.length)
+      sel.removeAllRanges()
+      sel.addRange(r1)
+      editor.checkSelection()
+      expect(boldBtn.getAttribute('aria-pressed')).toBe('true')
+      expect(italicBtn.getAttribute('aria-pressed')).toBe('true')
+
+      // 2. Paragraph-level (triple-click) selection on `<p>[<strong><em>sdasdsadsada</em></strong>]</p>` ALSO lights up BOTH B and I
+      const r2 = document.createRange()
+      r2.selectNodeContents(paragraphs[0]!)
+      sel.removeAllRanges()
+      sel.addRange(r2)
+      editor.checkSelection()
+      expect(boldBtn.getAttribute('aria-pressed')).toBe('true')
+      expect(italicBtn.getAttribute('aria-pressed')).toBe('true')
+
+      // 3. Mixed bold + plain selection (`<strong>bold</strong> plain`) leaves B OFF (Google Docs rule)
+      const r3 = document.createRange()
+      r3.selectNodeContents(paragraphs[1]!)
+      sel.removeAllRanges()
+      sel.addRange(r3)
+      editor.checkSelection()
+      expect(boldBtn.getAttribute('aria-pressed')).toBe('false')
+      expect(italicBtn.getAttribute('aria-pressed')).toBe('false')
+
+      // 4. Boundary selection starting at end of `<strong>bold|</strong>` into ` plain` keeps B OFF
+      const p1BoldText = paragraphs[1]!.querySelector('strong')!.firstChild as Text
+      const p1PlainText = paragraphs[1]!.lastChild as Text
+      const r4 = document.createRange()
+      r4.setStart(p1BoldText, p1BoldText.data.length)
+      r4.setEnd(p1PlainText, p1PlainText.data.length)
+      sel.removeAllRanges()
+      sel.addRange(r4)
+      editor.checkSelection()
+      expect(boldBtn.getAttribute('aria-pressed')).toBe('false')
+
+      // 5. Bold word + trailing unbolded space (`<strong>bold</strong> `) keeps B ON
+      const r5 = document.createRange()
+      r5.setStart(p1BoldText, 0)
+      r5.setEnd(p1PlainText, 1) // includes only the space after bold
+      sel.removeAllRanges()
+      sel.addRange(r5)
+      editor.checkSelection()
+      expect(boldBtn.getAttribute('aria-pressed')).toBe('true')
+
+      // 6. Fully bold, partially italic (`<strong><em>both</em> boldOnly</strong>`) lights B ON and leaves I OFF
+      const r6 = document.createRange()
+      r6.selectNodeContents(paragraphs[2]!)
+      sel.removeAllRanges()
+      sel.addRange(r6)
+      editor.checkSelection()
+      expect(boldBtn.getAttribute('aria-pressed')).toBe('true')
+      expect(italicBtn.getAttribute('aria-pressed')).toBe('false')
+
+      // 7. Google Docs inline-styled spans inside `<b style="font-weight: normal">`
+      const docsSpanText = paragraphs[3]!.querySelector('span')!.firstChild as Text
+      const docsNormalText = paragraphs[3]!.querySelector('b')!.lastChild as Text
+      const r7 = document.createRange()
+      r7.setStart(docsSpanText, 0)
+      r7.setEnd(docsSpanText, docsSpanText.data.length)
+      sel.removeAllRanges()
+      sel.addRange(r7)
+      editor.checkSelection()
+      expect(boldBtn.getAttribute('aria-pressed')).toBe('true')
+      expect(italicBtn.getAttribute('aria-pressed')).toBe('true')
+
+      const r8 = document.createRange()
+      r8.setStart(docsNormalText, 1)
+      r8.setEnd(docsNormalText, docsNormalText.data.length)
+      sel.removeAllRanges()
+      sel.addRange(r8)
+      editor.checkSelection()
+      expect(boldBtn.getAttribute('aria-pressed')).toBe('false')
+      expect(italicBtn.getAttribute('aria-pressed')).toBe('false')
+    })
   })
 
   describe('Custom Buttons', () => {

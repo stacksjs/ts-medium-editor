@@ -158,7 +158,7 @@ export class Paste implements MediumEditorExtension {
   private createReplacements(): Array < [RegExp, string]> {
     return [
     // Remove anything but the contents within the BODY element
-    [/^[\s\S]*<body[^>]*>\s*|\s*<\/body[^>]* > [\s\S]*$/g, ''],
+    [/^[\s\S]*<body[^>]*>\s*|\s*<\/body[^>]*>[\s\S]*$/gi, ''],
 
     // cleanup comments added by Chrome when pasting html
     [/<!--StartFragment-->|<!--EndFragment-->/g, ''],
@@ -167,21 +167,21 @@ export class Paste implements MediumEditorExtension {
     [/<br>$/i, ''],
 
     // replace two bogus tags that begin pastes from google docs
-    [/<[^>]*docs - internal - guid[^>]*>/gi, ''],
-    [/<\/b > (<br[^>]*>)?$/gi, ''],
+    [/<[^>]*docs-internal-guid[^>]*>/gi, ''],
+    [/<\/b>(<br[^>]*>)?$/gi, ''],
 
     // un-html spaces and newlines inserted by OS X
-    [/<span class = 'Apple-converted-space'>\s+<\/span>/g, ' '],
-    [/<br class = 'Apple-interchange-newline'>/g, '<br>'],
+    [/<span class=['"]Apple-converted-space['"]>\s+<\/span>/g, ' '],
+    [/<br class=['"]Apple-interchange-newline['"]>/g, '<br>'],
 
-    // replace google docs italics+bold with a span to be replaced once the html is inserted
-    [new RegExp('<span[^>]*(font-style:italic;font-weight:(bold|700)|font-weight:(bold|700);font-style:italic)[^>]*>', 'gi'), '<span class="italic bold replace-with">'],
+    // replace google docs italics+bold with a span to be replaced once cleaned
+    [/<span[^>]*(?:font-style:\s*italic[^;>]*;\s*font-weight:\s*(?:bold|bolder|[6-9]00)|font-weight:\s*(?:bold|bolder|[6-9]00)[^;>]*;\s*font-style:\s*italic)[^>]*>/gi, '<span data-paste-bold="1" data-paste-italic="1">'],
 
-    // replace google docs italics with a span to be replaced once the html is inserted
-    [/<span[^>]*font - style:italic[^>]*>/gi, '<span class="italic replace-with">'],
+    // replace google docs italics with a span to be replaced once cleaned
+    [/<span[^>]*font-style:\s*italic[^>]*>/gi, '<span data-paste-italic="1">'],
 
-    // replace google docs bolds with a span to be replaced once the html is inserted
-    [/<span[^>]*font - weight:(bold|700)[^>]*>/gi, '<span class="bold replace-with">'],
+    // replace google docs bolds with a span to be replaced once cleaned
+    [/<span[^>]*font-weight:\s*(?:bold|bolder|[6-9]00)[^>]*>/gi, '<span data-paste-bold="1">'],
 
     // replace manually entered b/i/a tags with real ones
     [new RegExp('&lt;(\\/?)([iba])&gt;', 'gi'), '<$1$2>'],
@@ -201,6 +201,28 @@ export class Paste implements MediumEditorExtension {
   private cleanHTML(html: string): string {
     const div = document.createElement('div')
     div.innerHTML = html
+
+    // Convert styled Google Docs spans into semantic strong/em elements before attributes are cleaned
+    div.querySelectorAll('span[data-paste-bold], span[data-paste-italic]').forEach((span) => {
+      const isBold = span.hasAttribute('data-paste-bold')
+      const isItalic = span.hasAttribute('data-paste-italic')
+      const doc = div.ownerDocument || document
+      let inner: HTMLElement | DocumentFragment = doc.createDocumentFragment()
+      while (span.firstChild) {
+        inner.appendChild(span.firstChild)
+      }
+      if (isItalic) {
+        const em = doc.createElement('em')
+        em.appendChild(inner)
+        inner = em
+      }
+      if (isBold) {
+        const strong = doc.createElement('strong')
+        strong.appendChild(inner)
+        inner = strong
+      }
+      span.replaceWith(inner)
+    })
 
     // Remove unwanted tags
     this.cleanTags.forEach((tagName) => {

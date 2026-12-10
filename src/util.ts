@@ -1,10 +1,24 @@
 import type { DOMMatch, KeyCodes } from './types'
 
-const isIE = ((navigator.appName === 'Microsoft Internet Explorer') || ((navigator.appName === 'Netscape') && (new RegExp('Trident/.*rv:(\\d[.0-9]*)').exec(navigator.userAgent) !== null)))
+function detectIsIE(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return ((navigator.appName === 'Microsoft Internet Explorer') || ((navigator.appName === 'Netscape') && (new RegExp('Trident/.*rv:(\\d[.0-9]*)').exec(navigator.userAgent) !== null)))
+}
 
-const isEdge = (/Edge\/\d+/).exec(navigator.userAgent) !== null
-const isFF = navigator.userAgent.toLowerCase().includes('firefox')
-const isMac = window.navigator.platform.toUpperCase().includes('MAC')
+function detectIsEdge(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return (/Edge\/\d+/).exec(navigator.userAgent) !== null
+}
+
+function detectIsFF(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return navigator.userAgent.toLowerCase().includes('firefox')
+}
+
+function detectIsMac(): boolean {
+  if (typeof window === 'undefined' || !window.navigator?.platform) return false
+  return window.navigator.platform.toUpperCase().includes('MAC')
+}
 
 // Key codes constants
 const keyCode: KeyCodes = {
@@ -66,16 +80,24 @@ const blockContainerElementNames = [
 
 const emptyElementNames = ['br', 'col', 'colgroup', 'hr', 'img', 'input', 'source', 'wbr']
 
-// Check if Node.contains works with text nodes
-let nodeContainsWorksWithTextNodes = false
-try {
-  const testParent = document.createElement('div')
-  const testText = document.createTextNode(' ')
-  testParent.appendChild(testText)
-  nodeContainsWorksWithTextNodes = testParent.contains(testText)
-}
-catch {
-  // Silent fail for older browsers
+// Lazily check if Node.contains works with text nodes so importing util has no
+// module-level DOM side effects (enabling clean tree-shaking and SSR).
+let cachedNodeContainsText: boolean | undefined
+function canNodeContainTextNodes(): boolean {
+  if (cachedNodeContainsText !== undefined) return cachedNodeContainsText
+  cachedNodeContainsText = false
+  try {
+    if (typeof document !== 'undefined') {
+      const testParent = document.createElement('div')
+      const testText = document.createTextNode(' ')
+      testParent.appendChild(testText)
+      cachedNodeContainsText = testParent.contains(testText)
+    }
+  }
+  catch {
+    // Silent fail for older or non-DOM environments
+  }
+  return cachedNodeContainsText
 }
 
 // Utility functions
@@ -113,7 +135,8 @@ function defaults(...sources: any[]): any {
 }
 
 function isMetaCtrlKey(event: KeyboardEvent): boolean {
-  return (isMac && event.metaKey) || (!isMac && event.ctrlKey)
+  const mac = detectIsMac()
+  return (mac && event.metaKey) || (!mac && event.ctrlKey)
 }
 
 function isKey(event: KeyboardEvent, keys: number | number[]): boolean {
@@ -154,7 +177,7 @@ function isDescendant(parent: Node, child: Node, checkEquality = false): boolean
     return false
   }
 
-  if (nodeContainsWorksWithTextNodes || child.nodeType !== 3) {
+  if (canNodeContainTextNodes() || child.nodeType !== 3) {
     return parent.contains(child)
   }
 
@@ -722,11 +745,11 @@ function depthOfNode(inNode: Node): number {
 
 // Export all utility functions
 export const util: import('./types').Util = {
-  // Browser detection
-  isIE,
-  isEdge,
-  isFF,
-  isMac,
+  // Browser detection (lazy getters so importing util stays pure)
+  get isIE() { return detectIsIE() },
+  get isEdge() { return detectIsEdge() },
+  get isFF() { return detectIsFF() },
+  get isMac() { return detectIsMac() },
 
   // Constants
   keyCode,

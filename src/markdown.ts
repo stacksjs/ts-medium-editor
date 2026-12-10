@@ -73,6 +73,33 @@ function wrapEmphasis(text: string, delimiter: string): string {
   return `${text.slice(0, start)}${delimiter}${text.slice(start, end)}${delimiter}${text.slice(end)}`
 }
 
+function inlineStyleFormatting(element: HTMLElement): { bold: 'on' | 'off' | null, italic: 'on' | 'off' | null } {
+  const style = element.getAttribute('style')
+  if (!style) return { bold: null, italic: null }
+
+  let bold: 'on' | 'off' | null = null
+  const weightMatch = /font-weight\s*:\s*([^;]+)/i.exec(style)
+  if (weightMatch) {
+    const weight = weightMatch[1]!.trim().toLowerCase()
+    if (weight === 'normal' || weight === 'lighter') bold = 'off'
+    else if (weight === 'bold' || weight === 'bolder') bold = 'on'
+    else {
+      const numeric = Number.parseInt(weight, 10)
+      if (!Number.isNaN(numeric)) bold = numeric >= 600 ? 'on' : 'off'
+    }
+  }
+
+  let italic: 'on' | 'off' | null = null
+  const styleMatch = /font-style\s*:\s*([^;]+)/i.exec(style)
+  if (styleMatch) {
+    const fontStyle = styleMatch[1]!.trim().toLowerCase()
+    if (fontStyle === 'normal') italic = 'off'
+    else if (fontStyle === 'italic' || fontStyle === 'oblique') italic = 'on'
+  }
+
+  return { bold, italic }
+}
+
 /**
  * Whether rendered output carries no actual content.
  *
@@ -138,12 +165,29 @@ export function toMarkdown(source: string | HTMLElement, options: ToMarkdownOpti
         return '\n\n---\n\n'
 
       case 'STRONG':
-      case 'B':
-        return wrapEmphasis(inner(), '**')
+      case 'B': {
+        const inlineStyle = inlineStyleFormatting(element)
+        let content = inner()
+        if (inlineStyle.italic === 'on') content = wrapEmphasis(content, emphasis)
+        return inlineStyle.bold === 'off' ? content : wrapEmphasis(content, '**')
+      }
 
       case 'EM':
-      case 'I':
-        return wrapEmphasis(inner(), emphasis)
+      case 'I': {
+        const inlineStyle = inlineStyleFormatting(element)
+        let content = inner()
+        if (inlineStyle.italic !== 'off') content = wrapEmphasis(content, emphasis)
+        if (inlineStyle.bold === 'on') content = wrapEmphasis(content, '**')
+        return content
+      }
+
+      case 'SPAN': {
+        const inlineStyle = inlineStyleFormatting(element)
+        let content = inner()
+        if (inlineStyle.italic === 'on') content = wrapEmphasis(content, emphasis)
+        if (inlineStyle.bold === 'on') content = wrapEmphasis(content, '**')
+        return content
+      }
 
       case 'CODE': {
         // Inline code is not escaped: inside backticks, Markdown syntax is

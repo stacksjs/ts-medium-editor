@@ -28,17 +28,18 @@ export class Button implements ButtonExtension {
       this.initBuiltInButton(config)
     }
     else {
-      // Custom button
+      // Custom button — inherit built-in defaults first when overriding a known button name
       this.name = config.name
-      this.action = config.action as string
-      this.aria = config.aria
-      this.tagNames = config.tagNames
-      this.style = config.style
-      this.useQueryState = config.useQueryState
-      this.contentDefault = config.contentDefault
-      this.contentFA = config.contentFA
-      this.classList = config.classList
-      this.attrs = config.attrs
+      this.initBuiltInButton(config.name)
+      if (config.action !== undefined) this.action = config.action as string
+      if (config.aria !== undefined) this.aria = config.aria
+      if (config.tagNames !== undefined) this.tagNames = config.tagNames
+      if (config.style !== undefined) this.style = config.style
+      if (config.useQueryState !== undefined) this.useQueryState = config.useQueryState
+      if (config.contentDefault !== undefined) this.contentDefault = config.contentDefault
+      if (config.contentFA !== undefined) this.contentFA = config.contentFA
+      if (config.classList !== undefined) this.classList = config.classList
+      if (config.attrs !== undefined) this.attrs = config.attrs
     }
   }
 

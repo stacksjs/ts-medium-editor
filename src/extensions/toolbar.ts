@@ -477,6 +477,7 @@ export class Toolbar implements MediumEditorExtension {
         this.getOwnerDocument().addEventListener('selectionchange', syncState)
         if (this.editor && typeof this.editor.subscribe === 'function') {
           this.editor.subscribe('editableKeyup', syncState)
+          this.editor.subscribe('editableClick', syncState)
           this.editor.subscribe('focus', syncState)
           this.editor.subscribe('blur', syncState)
         }
@@ -683,15 +684,6 @@ export class Toolbar implements MediumEditorExtension {
             // only used for logging/restore below — it must not gate the action.
             const selectedText = range.toString().trim()
 
-            // eslint-disable-next-line no-console
-            console.log(`✓ Valid selection found: "${selectedText}"`)
-
-            // Check if this button is currently active/pressed
-            const buttonElement = event.target as HTMLElement
-            const isButtonActive = buttonElement.classList.contains('medium-editor-button-active')
-            // eslint-disable-next-line no-console
-            console.log(`Button "${action}" current state - active: ${isButtonActive}`)
-
             // Find the editor element that contains this selection
             let editorElement: HTMLElement | null = null
             if (this.editor && this.editor.elements) {
@@ -709,36 +701,9 @@ export class Toolbar implements MediumEditorExtension {
               return
             }
 
-            // eslint-disable-next-line no-console
-            console.log(`Editor element found:`, editorElement)
-            // eslint-disable-next-line no-console
-            console.log(`Editor element HTML before formatting:`, editorElement.innerHTML)
-
-            // Capture detailed selection information
-            const selectionInfo = {
-              text: selectedText,
-              startOffset: range.startOffset,
-              endOffset: range.endOffset,
-              startContainer: range.startContainer,
-              endContainer: range.endContainer,
-              commonAncestor: range.commonAncestorContainer,
-            }
-
-            // eslint-disable-next-line no-console
-            console.log('Selection info:', selectionInfo)
-
             // Apply formatting using multiple strategies
-            let success = false
             const htmlBefore = editorElement.innerHTML
-
-            // Check if we're dealing with overlapping formatting (e.g., Bold after Italic)
             const hasExistingFormatting = this.hasExistingFormatting(range)
-            // eslint-disable-next-line no-console
-            console.log(`Existing formatting detected:`, hasExistingFormatting)
-
-            // Strategy 1: Try using editor's execAction method first (this will trigger checkSelection)
-            // eslint-disable-next-line no-console
-            console.log(`🔄 Attempting editor execAction for action: ${action}`)
             editorElement.focus()
 
             // Set flag to prevent button state flickering during formatting
@@ -748,11 +713,8 @@ export class Toolbar implements MediumEditorExtension {
             let commandSuccess = false
             if (this.editor && typeof this.editor.execAction === 'function') {
               commandSuccess = this.editor.execAction(action)
-              // eslint-disable-next-line no-console
-              console.log(`Editor execAction result: ${commandSuccess}`)
 
               if (commandSuccess) {
-                success = true
                 this.syncCollapsedInlineToggle(action, wasCollapsed, wasActiveBefore)
                 this.isFormattingInProgress = false
                 this.updateButtonStates()
@@ -766,288 +728,87 @@ export class Toolbar implements MediumEditorExtension {
               }
             }
 
-            // If editor execAction failed or isn't available, fall back to direct execCommand
-            // eslint-disable-next-line no-console
-            console.log(`🔄 Falling back to direct execCommand for action: ${action}`)
-
             // Small delay to ensure focus is properly set
             setTimeout(() => {
               commandSuccess = document.execCommand(action, false, undefined)
-              // eslint-disable-next-line no-console
-              console.log(`execCommand result: ${commandSuccess}`)
-
-              // Verify if the formatting was actually applied
-              const newHtml = editorElement.innerHTML
               const wasActuallyFormatted = this.isTextActuallyFormatted(range, action)
 
-              // eslint-disable-next-line no-console
-              console.log(`HTML before: ${htmlBefore}`)
-              // eslint-disable-next-line no-console
-              console.log(`HTML after:  ${newHtml}`)
-              // eslint-disable-next-line no-console
-              console.log(`HTML changed: ${htmlBefore !== newHtml}`)
-              // eslint-disable-next-line no-console
-              console.log(`Text actually formatted: ${wasActuallyFormatted}`)
-
-              // Special case: Check for Bold after Italic issues
-              if (action === 'bold' && hasExistingFormatting.italic) {
-                // eslint-disable-next-line no-console
-                console.log(`🔍 Special case: Bold attempted on text that already has Italic formatting`)
-                // eslint-disable-next-line no-console
-                console.log(`Selection parent elements:`, this.getParentElements(range))
-              }
-
-              // Special case: Check for Italic after Bold issues
-              if (action === 'italic' && hasExistingFormatting.bold) {
-                // eslint-disable-next-line no-console
-                console.log(`🔍 Special case: Italic attempted on text that already has Bold formatting`)
-                // eslint-disable-next-line no-console
-                console.log(`Selection parent elements:`, this.getParentElements(range))
-              }
-
-              if (commandSuccess && wasActuallyFormatted) {
-                // eslint-disable-next-line no-console
-                console.log(`✅ execCommand successful for ${action}`)
-                success = true
-              }
-              else if (!wasActuallyFormatted) {
-                // eslint-disable-next-line no-console
-                console.log(`❌ execCommand returned ${commandSuccess} but formatting verification failed`)
-
-                // Before falling back to DOM manipulation, check if execCommand actually did something useful
+              if (!wasActuallyFormatted) {
                 const htmlAfterExecCommand = editorElement.innerHTML
                 const execCommandChangedHTML = htmlBefore !== htmlAfterExecCommand
 
                 if (execCommandChangedHTML) {
-                  // eslint-disable-next-line no-console
-                  console.log(`✅ execCommand did change HTML, checking if it achieved the desired result`)
-
-                  // Create a fresh range at the same location to check current state
                   const selection = window.getSelection()
                   if (selection && selection.rangeCount > 0) {
                     const currentRange = selection.getRangeAt(0)
                     const currentFormatting = this.hasExistingFormatting(currentRange)
                     const currentlyHasFormatting = currentFormatting[action as keyof typeof currentFormatting]
 
-                    // eslint-disable-next-line no-console
-                    console.log(`Current formatting state after execCommand:`, currentFormatting)
-                    // eslint-disable-next-line no-console
-                    console.log(`Currently has ${action}: ${currentlyHasFormatting}`)
-
-                    // If we were trying to toggle and the formatting state changed appropriately, consider it success
-                    if (hasExistingFormatting[action as keyof typeof hasExistingFormatting] !== currentlyHasFormatting) {
-                      // eslint-disable-next-line no-console
-                      console.log(`✅ execCommand successfully toggled ${action} formatting`)
-                      success = true
+                    if (hasExistingFormatting[action as keyof typeof hasExistingFormatting] === currentlyHasFormatting) {
+                      this.applyFormattingDirectly(action, currentRange, selectedText, editorElement)
                     }
-                    else {
-                      // eslint-disable-next-line no-console
-                      console.log(`🔄 execCommand changed HTML but didn't achieve desired formatting toggle`)
-                      // Proceed with DOM manipulation fallback
-                      const manipulationSuccess = this.applyFormattingDirectly(action, currentRange, selectedText, editorElement)
-                      if (manipulationSuccess) {
-                        // eslint-disable-next-line no-console
-                        console.log(`✅ DOM manipulation successful for ${action}`)
-                        success = true
-                      }
-                      else {
-                        // eslint-disable-next-line no-console
-                        console.log(`❌ DOM manipulation also failed for ${action}`)
-                      }
-                    }
-                  }
-                  else {
-                    // eslint-disable-next-line no-console
-                    console.log(`No selection available to verify current formatting state`)
-                    success = true // Assume execCommand worked since it changed the HTML
                   }
                 }
                 else {
-                  // eslint-disable-next-line no-console
-                  console.log(`🔄 execCommand didn't change HTML, falling back to DOM manipulation`)
-                  // Standard DOM manipulation fallback
-                  const manipulationSuccess = this.applyFormattingDirectly(action, range, selectedText, editorElement)
-                  if (manipulationSuccess) {
-                    // eslint-disable-next-line no-console
-                    console.log(`✅ DOM manipulation successful for ${action}`)
-                    success = true
-                  }
-                  else {
-                    // eslint-disable-next-line no-console
-                    console.log(`❌ DOM manipulation also failed for ${action}`)
-                  }
+                  this.applyFormattingDirectly(action, range, selectedText, editorElement)
                 }
               }
 
-              // eslint-disable-next-line no-console
-              console.log(`🏁 Final result for ${action}: ${success ? 'SUCCESS' : 'FAILED'}`)
-              // eslint-disable-next-line no-console
-              console.log(`Final HTML:`, editorElement.innerHTML)
-
               // Always update button states after any formatting operation
               setTimeout(() => {
-                // Try to restore a selection on the formatted content if no selection exists
                 const currentSelection = window.getSelection()
                 if (!currentSelection || currentSelection.rangeCount === 0) {
-                  // eslint-disable-next-line no-console
-                  console.log('No selection after formatting - attempting to restore selection on formatted content')
                   this.restoreSelectionOnFormattedText(editorElement, selectedText, action)
                 }
 
-                // Clear the formatting flag and update button states
                 this.isFormattingInProgress = false
                 this.updateButtonStates()
-                // eslint-disable-next-line no-console
-                console.log('✅ Button states updated after formatting operation')
-              }, 10) // Reduced from 50ms to 10ms for faster visual feedback
-
-              // eslint-disable-next-line no-console
-              console.log('---')
+              }, 10)
             }, 10)
           }
 
           private applyFormattingDirectly(action: string, range: Range, _selectedText: string, _editorElement: HTMLElement): boolean {
             try {
-              // eslint-disable-next-line no-console
-              console.log(`🔧 Starting direct DOM manipulation for "${action}"`)
-
-              // First, check if we should be removing formatting instead of adding it
               const hasExistingFormatting = this.hasExistingFormatting(range)
               const shouldRemove = hasExistingFormatting[action as keyof typeof hasExistingFormatting]
 
-              // eslint-disable-next-line no-console
-              console.log(`Formatting state check:`, {
-                action,
-                hasExisting: shouldRemove,
-                allFormatting: hasExistingFormatting,
-              })
-
               if (shouldRemove) {
-                // eslint-disable-next-line no-console
-                console.log(`🔄 Text already has ${action} formatting - attempting to remove it`)
                 return this.removeFormattingFromRange(range, action)
               }
-              else {
+
+              const contents = range.extractContents()
+              let formattingElement: HTMLElement
+
+              switch (action) {
+                case 'bold':
+                formattingElement = document.createElement('strong')
+                break
+                case 'italic':
+                formattingElement = document.createElement('em')
+                break
+                case 'underline':
+                formattingElement = document.createElement('u')
+                break
+                default:
                 // eslint-disable-next-line no-console
-                console.log(`🔄 Text does not have ${action} formatting - adding it`)
-
-                // Extract the selected content
-                const contents = range.extractContents()
-
-                // Create the appropriate formatting element
-                let formattingElement: HTMLElement
-
-                switch (action) {
-                  case 'bold':
-                  formattingElement = document.createElement('strong')
-                  break
-                  case 'italic':
-                  formattingElement = document.createElement('em')
-                  break
-                  case 'underline':
-                  formattingElement = document.createElement('u')
-                  break
-                  default:
-                  // eslint-disable-next-line no-console
-                  console.warn(`Unsupported direct formatting action: ${action}`)
-                  return false
-                }
-
-                // Put the contents inside the formatting element
-                formattingElement.appendChild(contents)
-
-                // Insert the formatted element back into the range
-                range.insertNode(formattingElement)
-
-                // Clear the selection
-                const selection = window.getSelection()
-                if (selection) {
-                  selection.removeAllRanges()
-                }
-
-                // eslint-disable-next-line no-console
-                console.log(`✅ Direct DOM manipulation completed for "${action}" - formatting added`)
-                return true
+                console.warn(`Unsupported direct formatting action: ${action}`)
+                return false
               }
+
+              formattingElement.appendChild(contents)
+              range.insertNode(formattingElement)
+
+              const selection = window.getSelection()
+              if (selection) {
+                selection.removeAllRanges()
+              }
+
+              return true
             }
             catch (error) {
               // eslint-disable-next-line no-console
-              console.error(`❌ Direct DOM manipulation failed for "${action}":`, error)
+              console.error(`Direct DOM manipulation failed for "${action}":`, error)
               return false
-            }
-          }
-
-          private checkIfTextAlreadyFormatted(element: HTMLElement, text: string, action: string): boolean {
-            const html = element.innerHTML
-            // eslint-disable-next-line no-console
-            console.log(`Checking if text "${text}" is already formatted with action "${action}" in HTML:`, html)
-
-            let isFormatted = false
-
-            switch (action) {
-              case 'bold':
-              isFormatted = html.includes(`<strong>${text}</strong>`) || html.includes(`<b>${text}</b>`)
-              break
-              case 'italic':
-              isFormatted = html.includes(`<em>${text}</em>`) || html.includes(`<i>${text}</i>`)
-              break
-              case 'underline':
-              isFormatted = html.includes(`<u>${text}</u>`)
-              break
-              default:
-              isFormatted = false
-            }
-
-            // eslint-disable-next-line no-console
-            console.log(`Text "${text}" with action "${action}" is already formatted:`, isFormatted)
-            return isFormatted
-          }
-
-          private removeTextFormatting(element: HTMLElement, text: string, action: string): void {
-            let html = element.innerHTML
-            switch (action) {
-              case 'bold':
-              html = html.replace(`<strong>${text}</strong>`, text)
-              html = html.replace(`<b>${text}</b>`, text)
-              break
-              case 'italic':
-              html = html.replace(`<em>${text}</em>`, text)
-              html = html.replace(`<i>${text}</i>`, text)
-              break
-              case 'underline':
-              html = html.replace(`<u>${text}</u>`, text)
-              break
-            }
-            element.innerHTML = html
-          }
-
-          private selectFormattedTextContent(element: HTMLElement, formattedHTML: string, originalText: string): void {
-            try {
-              // Find the formatted element and select it
-              const walker = document.createTreeWalker(
-              element,
-              NodeFilter.SHOW_ELEMENT,
-              null,
-              )
-
-              let node: Node | null = walker.nextNode()
-              while (node) {
-                if (node.textContent === originalText) {
-                  const range = document.createRange()
-                  range.selectNodeContents(node)
-                  const selection = window.getSelection()
-                  if (selection) {
-                    selection.removeAllRanges()
-                    selection.addRange(range)
-                  }
-                  break
-                }
-                node = walker.nextNode()
-              }
-            }
-            catch (error) {
-              // eslint-disable-next-line no-console
-              console.warn('Could not restore selection:', error)
             }
           }
 
@@ -1395,14 +1156,11 @@ export class Toolbar implements MediumEditorExtension {
             }
           }
 
-          private syncCollapsedInlineToggle(action: string, wasCollapsed: boolean, wasActiveBefore: boolean): void {
+          syncCollapsedInlineToggle(action: string, wasCollapsed: boolean, wasActiveBefore: boolean): void {
             if (!wasCollapsed || !INLINE_QUERY_ACTIONS.has(action)) {
               return
             }
             const doc = this.getOwnerDocument()
-            if (typeof doc.queryCommandState === 'function') {
-              return
-            }
             const selection = this.getContentWindow().getSelection()
             if (!selection || selection.rangeCount === 0 || !this.isSelectionInEditor(selection)) {
               return
@@ -1413,6 +1171,9 @@ export class Toolbar implements MediumEditorExtension {
               return
             }
             const editorElement = this.findEditorElementForNode(range.startContainer)
+            if (this.canUseQueryCommandState(doc, editorElement)) {
+              return
+            }
             const html = editorElement?.innerHTML ?? ''
             if (
               !this.pendingInlineState
@@ -1771,424 +1532,355 @@ export class Toolbar implements MediumEditorExtension {
             })
           }
 
-          private isSelectionFormatted(range: Range, action: string): boolean {
-            if (range.collapsed && INLINE_QUERY_ACTIONS.has(action)) {
-              const doc = this.getOwnerDocument()
-              if (typeof doc.queryCommandState === 'function') {
-                try {
-                  return doc.queryCommandState(action)
-                }
-                catch {
-                  // Fall through to pending state or DOM inspection
-                }
+          private canUseQueryCommandState(doc: Document, editorElement: HTMLElement | null): boolean {
+            if (typeof doc.queryCommandState !== 'function') {
+              return false
+            }
+            if (Object.prototype.hasOwnProperty.call(doc, 'queryCommandState')) {
+              return true
+            }
+            const active = doc.activeElement
+            return Boolean(editorElement && active && (active === editorElement || editorElement.contains(active)))
+          }
+
+          private getSelectedTextSlices(range: Range): Array<{ node: Text, text: string }> {
+            if (range.collapsed) {
+              return []
+            }
+            if (range.startContainer === range.endContainer && range.startContainer.nodeType === Node.TEXT_NODE) {
+              const textNode = range.startContainer as Text
+              const slice = textNode.data.slice(range.startOffset, range.endOffset)
+              return slice.length > 0 ? [{ node: textNode, text: slice }] : []
+            }
+
+            const slices: Array<{ node: Text, text: string }> = []
+            const state = { started: false, ended: false }
+
+            const visit = (node: Node): void => {
+              if (state.ended) {
+                return
               }
-              if (this.pendingInlineState?.states.has(action)) {
-                return this.pendingInlineState.states.get(action)!
+              if (node.nodeType === Node.TEXT_NODE) {
+                const textNode = node as Text
+                if (textNode === range.startContainer) {
+                  state.started = true
+                  const slice = textNode.data.slice(range.startOffset)
+                  if (slice.length > 0) {
+                    slices.push({ node: textNode, text: slice })
+                  }
+                  return
+                }
+                if (textNode === range.endContainer) {
+                  const slice = textNode.data.slice(0, range.endOffset)
+                  if (slice.length > 0) {
+                    slices.push({ node: textNode, text: slice })
+                  }
+                  state.ended = true
+                  return
+                }
+                if (state.started && textNode.data.length > 0) {
+                  slices.push({ node: textNode, text: textNode.data })
+                }
+                return
+              }
+
+              const children = node.childNodes
+              for (let i = 0; i <= children.length; i++) {
+                if (node === range.startContainer && i === range.startOffset) {
+                  state.started = true
+                }
+                if (node === range.endContainer && i === range.endOffset) {
+                  state.ended = true
+                  return
+                }
+                if (i < children.length) {
+                  visit(children[i]!)
+                  if (state.ended) {
+                    return
+                  }
+                }
               }
             }
 
+            visit(range.commonAncestorContainer)
+            return slices
+          }
+
+          private checkElementStyleFormat(element: HTMLElement, action: string): 'on' | 'off' | null {
+            const styleAttr = element.getAttribute('style')
+            if (!styleAttr) {
+              return null
+            }
+            if (action === 'bold') {
+              const weight = element.style?.fontWeight?.trim().toLowerCase()
+              if (weight) {
+                if (weight === 'normal' || weight === 'lighter') {
+                  return 'off'
+                }
+                if (weight === 'bold' || weight === 'bolder') {
+                  return 'on'
+                }
+                const numeric = Number.parseInt(weight, 10)
+                if (!Number.isNaN(numeric)) {
+                  return numeric >= 600 ? 'on' : 'off'
+                }
+              }
+            }
+            else if (action === 'italic') {
+              const fontStyle = element.style?.fontStyle?.trim().toLowerCase()
+              if (fontStyle === 'normal') {
+                return 'off'
+              }
+              if (fontStyle === 'italic' || fontStyle === 'oblique') {
+                return 'on'
+              }
+            }
+            else if (action === 'underline') {
+              const decoration = `${element.style?.textDecoration || ''} ${element.style?.textDecorationLine || ''}`.toLowerCase()
+              if (decoration.includes('underline')) {
+                return 'on'
+              }
+            }
+            else if (action === 'strikethrough') {
+              const decoration = `${element.style?.textDecoration || ''} ${element.style?.textDecorationLine || ''}`.toLowerCase()
+              if (decoration.includes('line-through')) {
+                return 'on'
+              }
+            }
+            return null
+          }
+
+          private isNodeFormatted(node: Node | null, action: string, editorElement: HTMLElement | null): boolean {
             const expectedTags = ACTION_TAG_NAMES[action]
             if (!expectedTags) {
               return false
             }
 
-            const nodesToCheck = [
-              range.commonAncestorContainer,
-              range.startContainer,
-              range.endContainer,
-            ]
-
-            for (let i = 0; i < nodesToCheck.length; i++) {
-              let currentNode: Node | null = nodesToCheck[i]
-              if (currentNode.nodeType === Node.TEXT_NODE) {
-                currentNode = currentNode.parentNode
+            let currentNode: Node | null = node?.nodeType === Node.TEXT_NODE ? node.parentNode : node
+            const docBody = this.getOwnerDocument().body
+            let depth = 0
+            while (currentNode && currentNode !== docBody && currentNode.nodeType === Node.ELEMENT_NODE && depth < 30) {
+              const element = currentNode as HTMLElement
+              if (element === editorElement || this.editor?.elements?.includes(element)) {
+                break
               }
-
-              let depth = 0
-              while (currentNode && currentNode !== document.body && currentNode.nodeType === Node.ELEMENT_NODE && depth < 25) {
-                const element = currentNode as HTMLElement
-                if (this.editor?.elements?.includes(element)) {
-                  break
-                }
-                if (expectedTags.includes(element.tagName)) {
-                  return true
-                }
-                currentNode = currentNode.parentNode
-                depth++
+              const styleVerdict = this.checkElementStyleFormat(element, action)
+              if (styleVerdict === 'off') {
+                return false
               }
-            }
-
-            if (!range.collapsed) {
-              const selectedContent = range.cloneContents()
-              const tempDiv = this.getOwnerDocument().createElement('div')
-              tempDiv.appendChild(selectedContent)
-              const selector = expectedTags.map(tag => tag.toLowerCase()).join(', ')
-              if (selector && tempDiv.querySelector(selector)) {
+              if (styleVerdict === 'on' || expectedTags.includes(element.tagName)) {
                 return true
               }
+              currentNode = currentNode.parentNode
+              depth++
+            }
+            return false
+          }
+
+          private isSelectionFormatted(range: Range, action: string): boolean {
+            const doc = this.getOwnerDocument()
+            const editorElement = this.findEditorElementForNode(range.commonAncestorContainer)
+
+            if (!ACTION_TAG_NAMES[action]) {
+              if (this.canUseQueryCommandState(doc, editorElement)) {
+                try {
+                  return doc.queryCommandState(action)
+                }
+                catch {
+                  return false
+                }
+              }
+              return false
+            }
+
+            if (range.collapsed) {
+              if (INLINE_QUERY_ACTIONS.has(action)) {
+                if (this.canUseQueryCommandState(doc, editorElement)) {
+                  try {
+                    return doc.queryCommandState(action)
+                  }
+                  catch {
+                    // Fall through to pending state or DOM inspection
+                  }
+                }
+                if (this.pendingInlineState?.states.has(action)) {
+                  return this.pendingInlineState.states.get(action)!
+                }
+              }
+
+              let targetNode: Node | null = range.startContainer
+              if (targetNode.nodeType === Node.ELEMENT_NODE && range.startOffset < targetNode.childNodes.length) {
+                const child = targetNode.childNodes[range.startOffset]!
+                if (child.nodeType === Node.ELEMENT_NODE && (child as HTMLElement).tagName !== 'BR') {
+                  targetNode = child
+                }
+              }
+              return this.isNodeFormatted(targetNode, action, editorElement)
+            }
+
+            const slices = this.getSelectedTextSlices(range)
+            if (slices.length > 0) {
+              const nonWhitespace = slices.filter(slice => /\S/.test(slice.text))
+              const targets = nonWhitespace.length > 0 ? nonWhitespace : slices
+              return targets.every(slice => this.isNodeFormatted(slice.node, action, editorElement))
+            }
+
+            let fallbackNode: Node | null = range.startContainer
+            if (fallbackNode.nodeType === Node.ELEMENT_NODE && range.startOffset < fallbackNode.childNodes.length) {
+              fallbackNode = fallbackNode.childNodes[range.startOffset]!
+            }
+            return this.isNodeFormatted(fallbackNode, action, editorElement)
+          }
+
+          private isTextActuallyFormatted(range: Range, action: string): boolean {
+            let currentNode: Node | null = range.commonAncestorContainer
+            if (currentNode.nodeType === Node.TEXT_NODE) {
+              currentNode = currentNode.parentNode
+            }
+
+            while (currentNode && currentNode.nodeType === Node.ELEMENT_NODE) {
+              const element = currentNode as HTMLElement
+
+              switch (action) {
+                case 'bold':
+                if (element.tagName === 'STRONG' || element.tagName === 'B') return true
+                break
+                case 'italic':
+                if (element.tagName === 'EM' || element.tagName === 'I') return true
+                break
+                case 'underline':
+                if (element.tagName === 'U') return true
+                break
+              }
+
+              if (this.editor && this.editor.elements && this.editor.elements.includes(element)) {
+                break
+              }
+              currentNode = currentNode.parentNode
             }
 
             return false
           }
 
-                    private isEditorContentFormatted(action: string): boolean {
-                      // Check if the entire editor content has the specified formatting
-                      if (!this.editor || !this.editor.elements || this.editor.elements.length === 0) {
-                        return false
-                      }
+          private removeFormattingFromRange(range: Range, action: string): boolean {
+            let currentNode: Node | null = range.commonAncestorContainer
+            if (currentNode.nodeType === Node.TEXT_NODE) {
+              currentNode = currentNode.parentNode
+            }
 
-                      const editorElement = this.editor.elements[0]
-                      const content = editorElement.innerHTML
+            while (currentNode && currentNode.nodeType === Node.ELEMENT_NODE) {
+              const element = currentNode as HTMLElement
+              let shouldRemove = false
 
-                      switch (action) {
-                        case 'bold':
-                        return content.includes('<strong>') || content.includes('<b>')
-                        case 'italic':
-                        return content.includes('<em>') || content.includes('<i>')
-                        case 'underline':
-                        return content.includes('<u>')
-                        default:
-                        return false
-                      }
+              switch (action) {
+                case 'bold':
+                shouldRemove = element.tagName === 'STRONG' || element.tagName === 'B'
+                break
+                case 'italic':
+                shouldRemove = element.tagName === 'EM' || element.tagName === 'I'
+                break
+                case 'underline':
+                shouldRemove = element.tagName === 'U'
+                break
+              }
+
+              if (shouldRemove) {
+                const parent = element.parentNode
+                if (parent) {
+                  while (element.firstChild) {
+                    parent.insertBefore(element.firstChild, element)
+                  }
+                  parent.removeChild(element)
+                }
+                return true
+              }
+
+              if (this.editor && this.editor.elements && this.editor.elements.includes(element)) {
+                break
+              }
+              currentNode = currentNode.parentNode
+            }
+
+            return false
+          }
+
+          private hasExistingFormatting(range: Range): { bold: boolean, italic: boolean, underline: boolean } {
+            const result = { bold: false, italic: false, underline: false }
+            let node: Node | null = range.commonAncestorContainer
+            while (node && node.nodeType !== Node.DOCUMENT_NODE) {
+              if (node.nodeType === Node.ELEMENT_NODE) {
+                const element = node as Element
+                const tagName = element.tagName?.toLowerCase()
+                const fontWeight = window.getComputedStyle(element).fontWeight
+                const fontStyle = window.getComputedStyle(element).fontStyle
+
+                if (tagName === 'b' || tagName === 'strong' || fontWeight === 'bold' || fontWeight === '700') {
+                  result.bold = true
+                }
+                if (tagName === 'i' || tagName === 'em' || fontStyle === 'italic') {
+                  result.italic = true
+                }
+                if (tagName === 'u') {
+                  result.underline = true
+                }
+              }
+              node = node.parentNode
+            }
+            return result
+          }
+
+          private restoreSelectionOnFormattedText(editorElement: HTMLElement, selectedText: string, action: string): void {
+            let formattedElements: NodeListOf<HTMLElement> | null = null
+            switch (action) {
+              case 'bold':
+              formattedElements = editorElement.querySelectorAll('strong, b')
+              break
+              case 'italic':
+              formattedElements = editorElement.querySelectorAll('em, i')
+              break
+              case 'underline':
+              formattedElements = editorElement.querySelectorAll('u')
+              break
+            }
+
+            if (!formattedElements) return
+
+            for (let i = 0; i < formattedElements.length; i++) {
+              const formattedElement = formattedElements[i]
+              if (formattedElement.textContent?.includes(selectedText)) {
+                const range = document.createRange()
+                const textNode = this.findTextNodeWithContent(formattedElement, selectedText)
+                if (textNode) {
+                  const textContent = textNode.textContent || ''
+                  const startIndex = textContent.indexOf(selectedText)
+                  if (startIndex !== -1) {
+                    range.setStart(textNode, startIndex)
+                    range.setEnd(textNode, startIndex + selectedText.length)
+                    const selection = window.getSelection()
+                    if (selection) {
+                      selection.removeAllRanges()
+                      selection.addRange(range)
+                      return
                     }
-
-                    private isCommandActive(command: string): boolean {
-                      try {
-                        // Check if the command is supported first
-                        if (typeof document.queryCommandState !== 'function') {
-                          return this.isCommandActiveBySelection(command)
-                        }
-
-                        switch (command) {
-                          case 'bold':
-                          return document.queryCommandState('bold')
-                          case 'italic':
-                          return document.queryCommandState('italic')
-                          case 'underline':
-                          return document.queryCommandState('underline')
-                          default:
-                          return false
-                        }
-                      }
-                      catch {
-                        return this.isCommandActiveBySelection(command)
-                      }
+                  }
+                }
+                else {
+                  try {
+                    range.selectNodeContents(formattedElement)
+                    const selection = window.getSelection()
+                    if (selection) {
+                      selection.removeAllRanges()
+                      selection.addRange(range)
+                      return
                     }
-
-                    private isCommandActiveBySelection(command: string): boolean {
-                      const selection = window.getSelection()
-                      if (!selection || selection.rangeCount === 0) {
-                        return false
-                      }
-
-                      const range = selection.getRangeAt(0)
-                      const selectedText = range.toString()
-
-                      // If we have a selection and editor content, check if the selected text
-                      // appears within formatted content in the editor
-                      if (selectedText && this.editor && this.editor.elements && this.editor.elements.length > 0) {
-                        const editorElement = this.editor.elements[0]
-                        const content = editorElement.innerHTML
-
-                        // Check if the selected text appears within the appropriate formatting tags
-                        switch (command) {
-                          case 'bold':
-                          if ((content.includes('<strong>') && content.includes(selectedText))
-                          || (content.includes('<b>') && content.includes(selectedText))) {
-                            // For our test case, if the entire content is bold and matches selection, it's active
-                            if (content === `<strong>${selectedText}</strong>` || content === `<b>${selectedText}</b>`) {
-                              return true
-                            }
-                          }
-                          break
-                          case 'italic':
-                          if ((content.includes('<em>') && content.includes(selectedText))
-                          || (content.includes('<i>') && content.includes(selectedText))) {
-                            if (content === `<em>${selectedText}</em>` || content === `<i>${selectedText}</i>`) {
-                              return true
-                            }
-                          }
-                          break
-                          case 'underline':
-                          if (content.includes('<u>') && content.includes(selectedText)) {
-                            if (content === `<u>${selectedText}</u>`) {
-                              return true
-                            }
-                          }
-                          break
-                        }
-                      }
-
-                      // Fallback: check the range containers and their ancestors
-                      const nodesToCheck = [
-                      range.commonAncestorContainer,
-                      range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentNode : range.startContainer,
-                      range.endContainer.nodeType === Node.TEXT_NODE ? range.endContainer.parentNode : range.endContainer,
-                      ]
-
-                      for (const startNode of nodesToCheck) {
-                        if (!startNode)
-                        continue
-
-                        let currentNode: Node | null = startNode
-                        while (currentNode && currentNode !== document.body && currentNode.nodeType === Node.ELEMENT_NODE) {
-                          const element = currentNode as HTMLElement
-
-                          switch (command) {
-                            case 'bold':
-                            if (element.tagName === 'B' || element.tagName === 'STRONG'
-                            || element.style.fontWeight === 'bold' || element.style.fontWeight === '700') {
-                              return true
-                            }
-                            break
-                            case 'italic':
-                            if (element.tagName === 'I' || element.tagName === 'EM' || element.style.fontStyle === 'italic') {
-                              return true
-                            }
-                            break
-                            case 'underline':
-                            if (element.tagName === 'U' || element.style.textDecoration === 'underline') {
-                              return true
-                            }
-                            break
-                          }
-
-                          currentNode = currentNode.parentNode
-                        }
-                      }
-
-                      return false
-                    }
-
-                    private isTextActuallyFormatted(range: Range, action: string): boolean {
-                      // Check if the selection is actually inside a formatting element by walking up the DOM
-                      let currentNode: Node | null = range.commonAncestorContainer
-
-                      // If it's a text node, start from its parent
-                      if (currentNode.nodeType === Node.TEXT_NODE) {
-                        currentNode = currentNode.parentNode
-                      }
-
-                      while (currentNode && currentNode.nodeType === Node.ELEMENT_NODE) {
-                        const element = currentNode as HTMLElement
-
-                        switch (action) {
-                          case 'bold':
-                          if (element.tagName === 'STRONG' || element.tagName === 'B') {
-                            // eslint-disable-next-line no-console
-                            console.log(`Found ${element.tagName} element containing selection`)
-                            return true
-                          }
-                          break
-                          case 'italic':
-                          if (element.tagName === 'EM' || element.tagName === 'I') {
-                            // eslint-disable-next-line no-console
-                            console.log(`Found ${element.tagName} element containing selection`)
-                            return true
-                          }
-                          break
-                          case 'underline':
-                          if (element.tagName === 'U') {
-                            // eslint-disable-next-line no-console
-                            console.log(`Found ${element.tagName} element containing selection`)
-                            return true
-                          }
-                          break
-                        }
-
-                        // Move up to the parent, but stop at the editor boundary
-                        if (this.editor && this.editor.elements && this.editor.elements.includes(element)) {
-                          break
-                        }
-                        currentNode = currentNode.parentNode
-                      }
-
-                      // eslint-disable-next-line no-console
-                      console.log(`No formatting element found for action "${action}"`)
-                      return false
-                    }
-
-                    private removeFormattingFromRange(range: Range, action: string): boolean {
-                      // Find the formatting element that contains this range
-                      let currentNode: Node | null = range.commonAncestorContainer
-
-                      // If it's a text node, start from its parent
-                      if (currentNode.nodeType === Node.TEXT_NODE) {
-                        currentNode = currentNode.parentNode
-                      }
-
-                      while (currentNode && currentNode.nodeType === Node.ELEMENT_NODE) {
-                        const element = currentNode as HTMLElement
-                        let shouldRemove = false
-
-                        switch (action) {
-                          case 'bold':
-                          shouldRemove = element.tagName === 'STRONG' || element.tagName === 'B'
-                          break
-                          case 'italic':
-                          shouldRemove = element.tagName === 'EM' || element.tagName === 'I'
-                          break
-                          case 'underline':
-                          shouldRemove = element.tagName === 'U'
-                          break
-                        }
-
-                        if (shouldRemove) {
-                          // eslint-disable-next-line no-console
-                          console.log(`Removing ${element.tagName} formatting element`)
-
-                          // Replace the formatting element with its contents
-                          const parent = element.parentNode
-                          if (parent) {
-                            while (element.firstChild) {
-                              parent.insertBefore(element.firstChild, element)
-                            }
-                            parent.removeChild(element)
-                          }
-
-                          return true
-                        }
-
-                        // Move up to the parent, but stop at the editor boundary
-                        if (this.editor && this.editor.elements && this.editor.elements.includes(element)) {
-                          break
-                        }
-                        currentNode = currentNode.parentNode
-                      }
-
-                      // eslint-disable-next-line no-console
-                      console.log(`No formatting element found to remove for action "${action}"`)
-                      return false
-                    }
-
-                    // Add helper methods for better formatting detection
-                    private hasExistingFormatting(range: Range): { bold: boolean, italic: boolean, underline: boolean } {
-                      const result = { bold: false, italic: false, underline: false }
-
-                      // Check all ancestor elements of the selection
-                      let node: Node | null = range.commonAncestorContainer
-                      while (node && node.nodeType !== Node.DOCUMENT_NODE) {
-                        if (node.nodeType === Node.ELEMENT_NODE) {
-                          const element = node as Element
-                          const tagName = element.tagName?.toLowerCase()
-                          const fontWeight = window.getComputedStyle(element).fontWeight
-                          const fontStyle = window.getComputedStyle(element).fontStyle
-
-                          if (tagName === 'b' || tagName === 'strong' || fontWeight === 'bold' || fontWeight === '700') {
-                            result.bold = true
-                          }
-
-                          if (tagName === 'i' || tagName === 'em' || fontStyle === 'italic') {
-                            result.italic = true
-                          }
-
-                          if (tagName === 'u') {
-                            result.underline = true
-                          }
-                        }
-                        node = node.parentNode
-                      }
-
-                      return result
-                    }
-
-                    private getParentElements(range: Range): string[] {
-                      const parents: string[] = []
-                      let node: Node | null = range.commonAncestorContainer
-
-                      while (node && node.nodeType !== Node.DOCUMENT_NODE) {
-                        if (node.nodeType === Node.ELEMENT_NODE) {
-                          const element = node as Element
-                          parents.push(`${element.tagName?.toLowerCase() || 'unknown'}${element.className ? `.$ {element.className}` : ''}`)
-                        }
-                        node = node.parentNode
-                      }
-
-                      return parents
-                    }
-
-                    private restoreSelectionOnFormattedText(editorElement: HTMLElement, selectedText: string, action: string): void {
-                      // Find all formatted elements that might contain our text (including nested ones)
-                      let formattedElements: NodeListOf < HTMLElement> | null = null
-
-                      switch (action) {
-                        case 'bold':
-                        formattedElements = editorElement.querySelectorAll('strong, b')
-                        break
-                        case 'italic':
-                        formattedElements = editorElement.querySelectorAll('em, i')
-                        break
-                        case 'underline':
-                        formattedElements = editorElement.querySelectorAll('u')
-                        break
-                      }
-
-                      if (formattedElements) {
-                        // eslint-disable-next-line no-console
-                        console.log(`Found ${formattedElements.length} ${action} elements to check`)
-
-                        // Check each formatted element to find one containing our text
-                        for (let i = 0; i < formattedElements.length; i++) {
-                          const formattedElement = formattedElements[i]
-                          // eslint-disable-next-line no-console
-                          console.log(`Checking ${action} element ${i + 1}:`, {
-                            tagName: formattedElement.tagName,
-                            textContent: `${formattedElement.textContent?.substring(0, 50)}...`,
-                            innerHTML: formattedElement.innerHTML,
-                          })
-
-                          if (formattedElement.textContent?.includes(selectedText)) {
-                            // eslint-disable-next-line no-console
-                            console.log(`✅ Found ${action} element containing "${selectedText}"`)
-
-                            // Create a range that selects the content
-                            const range = document.createRange()
-
-                            // Find the specific text node within this formatted element
-                            const textNode = this.findTextNodeWithContent(formattedElement, selectedText)
-                            if (textNode) {
-                              const textContent = textNode.textContent || ''
-                              const startIndex = textContent.indexOf(selectedText)
-                              if (startIndex !== -1) {
-                                range.setStart(textNode, startIndex)
-                                range.setEnd(textNode, startIndex + selectedText.length)
-
-                                // Apply the selection
-                                const selection = window.getSelection()
-                                if (selection) {
-                                  selection.removeAllRanges()
-                                  selection.addRange(range)
-                                  // eslint-disable-next-line no-console
-                                  console.log(`✅ Restored selection on formatted ${action} text: "${selectedText}"`)
-                                  return // Success, exit early
-                                }
-                              }
-                            }
-                            else {
-                              // Fallback: select the entire formatted element content
-                              try {
-                                range.selectNodeContents(formattedElement)
-                                const selection = window.getSelection()
-                                if (selection) {
-                                  selection.removeAllRanges()
-                                  selection.addRange(range)
-                                  // eslint-disable-next-line no-console
-                                  console.log(`✅ Restored selection on entire formatted ${action} element`)
-                                  return // Success, exit early
-                                }
-                              }
-                              catch (error) {
-                                // eslint-disable-next-line no-console
-                                console.log(`Could not select contents of ${action} element:`, error)
-                              }
-                            }
-                          }
-                        }
-                      }
-
-                      // eslint-disable-next-line no-console
-                      console.log(`❌ Could not restore selection - no ${action} element found containing "${selectedText}"`)
-                    }
+                  }
+                  catch {
+                    // Ignore selection errors
+                  }
+                }
+              }
+            }
+          }
 
                     private findTextNodeWithContent(element: HTMLElement, content: string): Text | null {
                       // Recursively search for a text node containing the specified content

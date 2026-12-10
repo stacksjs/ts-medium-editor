@@ -124,6 +124,11 @@ describe('toMarkdown', () => {
     const markdown = toMarkdown('<blockquote><p>a</p><p>b</p></blockquote>')
     expect(markdown.split('\n').every(line => line === line.trimEnd())).toBe(true)
   })
+
+  it('preserves bold and italic inline styles on spans and honours font-weight: normal wrappers from Google Docs', () => {
+    expect(toMarkdown('<p><span style="font-weight: 700; font-style: italic">docs</span></p>')).toBe('**_docs_**')
+    expect(toMarkdown('<p><b style="font-weight: normal"><span style="font-weight: 700">bold</span> plain</b></p>')).toBe('**bold** plain')
+  })
 })
 
 describe('isEmptyHtml', () => {

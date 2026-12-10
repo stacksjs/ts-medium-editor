@@ -32,7 +32,18 @@ export class KeyboardCommands implements MediumEditorExtension {
 
         // Execute the command
         if (this.editor.execAction) {
-          this.editor.execAction(command.command)
+          const toolbar = this.editor.getExtensionByName?.('toolbar') as any
+          const sel = this.editor.options.contentWindow?.getSelection()
+          const preRange = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null
+          const wasCollapsed = Boolean(preRange?.collapsed)
+          const wasActiveBefore = wasCollapsed && preRange && typeof toolbar?.isSelectionFormatted === 'function'
+            ? toolbar.isSelectionFormatted(preRange, command.command)
+            : false
+          const applied = this.editor.execAction(command.command)
+          if (applied && typeof toolbar?.syncCollapsedInlineToggle === 'function') {
+            toolbar.syncCollapsedInlineToggle(command.command, wasCollapsed, wasActiveBefore)
+            toolbar.updateButtonStates?.()
+          }
         }
         return
       }

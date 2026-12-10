@@ -20,29 +20,33 @@ import { util } from './util'
 const editors: MediumEditor[] = []
 let globalId = 0
 
-// Default options
-const DEFAULT_OPTIONS: MediumEditorOptions = {
-  activeButtonClass: 'medium-editor-button-active',
-  buttonLabels: false,
-  delay: 0,
-  disableReturn: false,
-  disableDoubleReturn: false,
-  disableExtraSpaces: false,
-  disableEditing: false,
-  autoLink: false,
-  elementsContainer: document.body,
-  contentWindow: window,
-  ownerDocument: document,
-  targetBlank: false,
-  extensions: {},
-  spellcheck: true,
-  toolbar: {
-    buttons: ['bold', 'italic', 'underline', 'anchor', 'h2', 'h3', 'quote'],
-  },
-  placeholder: {
-    text: 'Type your text',
-    hideOnClick: true,
-  },
+// Resolved lazily per instance so importing the library has zero module-level
+// DOM accesses (allowing bundlers to tree-shake MediumEditor when only
+// `toMarkdown` / `isEmptyHtml` are imported).
+function getDefaultOptions(): MediumEditorOptions {
+  return {
+    activeButtonClass: 'medium-editor-button-active',
+    buttonLabels: false,
+    delay: 0,
+    disableReturn: false,
+    disableDoubleReturn: false,
+    disableExtraSpaces: false,
+    disableEditing: false,
+    autoLink: false,
+    elementsContainer: typeof document !== 'undefined' ? document.body : undefined,
+    contentWindow: typeof window !== 'undefined' ? window : undefined,
+    ownerDocument: typeof document !== 'undefined' ? document : undefined,
+    targetBlank: false,
+    extensions: {},
+    spellcheck: true,
+    toolbar: {
+      buttons: ['bold', 'italic', 'underline', 'anchor', 'h2', 'h3', 'quote'],
+    },
+    placeholder: {
+      text: 'Type your text',
+      hideOnClick: true,
+    },
+  }
 }
 
 // Version information
@@ -144,54 +148,25 @@ function handleAutoLink(this: MediumEditor, element: HTMLElement): void {
   const textContent = textNode.textContent || ''
   const caretPosition = range.startOffset
 
-  // eslint-disable-next-line no-console
-  console.log('AutoLink check:', {
-    textContent: JSON.stringify(textContent),
-    caretPosition,
-    lastChar: JSON.stringify(textContent[caretPosition - 1]),
-  })
-
   // Only trigger after space (regular space or non-breaking space) or period
   const lastChar = textContent[caretPosition - 1]
   const isSpace = lastChar === ' ' || lastChar === '\u00A0' // regular space or &nbsp;
   const isPeriod = lastChar === '.'
   const shouldTrigger = isSpace || isPeriod
 
-  // eslint-disable-next-line no-console
-  console.log('Character check:', {
-    lastChar: JSON.stringify(lastChar),
-    charCode: lastChar ? lastChar.charCodeAt(0) : 'undefined',
-    isSpace,
-    isPeriod,
-    shouldTrigger,
-    isRegularSpace: lastChar === ' ',
-    isNbsp: lastChar === '\u00A0',
-  })
-
   if (!shouldTrigger) {
-    // eslint-disable-next-line no-console
-    console.log('Not triggering - last char is not a space or period:', JSON.stringify(lastChar))
     return
   }
 
-  // eslint-disable-next-line no-console
-  console.log('Trigger character detected (space or period), looking for URLs...')
-
   // Look for complete URLs that come BEFORE the trigger character (space or period)
   // The URL should end right before the trigger character we just typed
-  const urlRegex = /https?:\/\/[a - zA - Z0 - 9.-]+\.(com|org|net|edu|gov|info|tech|app|dev|co|uk|ly|me|tv|ai|biz|ca|de|fr|jp|au|br|in|ru|cn|it|es|nl|se|no|dk|fi|be|at|ch|pl|cz|hu|ro|bg|hr|si|sk|lt|lv|ee|is|ie|pt|gr|cy|mt|lu|li|ad|sm|va|mc|gg|je|im|fo|gl|ax|sj|bv|hm|tf|aq|gs|cc|tk|ml|ga|cf)(?:\/\S*)?/g
+  const urlRegex = /https?:\/\/[a-zA-Z0-9.-]+\.(com|org|net|edu|gov|info|tech|app|dev|co|uk|ly|me|tv|ai|biz|ca|de|fr|jp|au|br|in|ru|cn|it|es|nl|se|no|dk|fi|be|at|ch|pl|cz|hu|ro|bg|hr|si|sk|lt|lv|ee|is|ie|pt|gr|cy|mt|lu|li|ad|sm|va|mc|gg|je|im|fo|gl|ax|sj|bv|hm|tf|aq|gs|cc|tk|ml|ga|cf)(?:\/\S*)?/g
   const matches = Array.from(textContent.matchAll(urlRegex))
-
-  // eslint-disable-next-line no-console
-  console.log('Found matches:', matches.map(m => ( { url: m[0], start: m.index, end: m.index! + m[0].length })))
 
   for (const match of matches) {
     const url = match[0]
     const startPos = match.index!
     const endPos = startPos + url.length
-
-    // eslint-disable-next-line no-console
-    console.log('Checking match:', { url, startPos, endPos, caretPosition, endPos_eq_caretPos_minus_1: endPos === caretPosition - 1 })
 
     // Only process if the URL ends exactly where the trigger character was typed (one position before cursor)
     if (endPos === caretPosition - 1) {
@@ -316,7 +291,7 @@ export class MediumEditor {
 
   constructor(elements?: string | HTMLElement | HTMLElement[] | NodeList, options?: MediumEditorOptions) {
     this.id = ++globalId
-    this.options = util.defaults(options || {}, DEFAULT_OPTIONS)
+    this.options = util.defaults(options || {}, getDefaultOptions())
     this.events = new Events(this)
 
     editors.push(this)
@@ -684,6 +659,7 @@ export class MediumEditor {
         this.liftListsOutOfParagraphs()
 
       if (success) {
+        this.checkSelection()
         setTimeout(() => {
           this.checkContentChanged()
           this.checkSelection()
@@ -757,8 +733,10 @@ export class MediumEditor {
       : null
     const meaningful = (element: HTMLElement): boolean => Boolean(element.textContent?.trim() || element.querySelector('img, video, iframe'))
 
+    let moved = false
     for (const element of this.elements) {
       for (const list of Array.from(element.querySelectorAll<HTMLElement>('p > ul, p > ol'))) {
+        moved = true
         const paragraph = list.parentElement!
         const rest = doc.createElement('p')
         while (list.nextSibling)
@@ -771,7 +749,7 @@ export class MediumEditor {
       }
     }
 
-    if (saved && saved[0]?.isConnected && saved[2]?.isConnected) {
+    if (moved && saved && saved[0]?.isConnected && saved[2]?.isConnected) {
       try {
         selection!.setBaseAndExtent(saved[0], saved[1], saved[2], saved[3])
       }
