@@ -1,3 +1,17 @@
+[Compare changes](https://github.com/stacksjs/ts-medium-editor/compare/v0.2.4...v0.2.5)
+
+## 🐛 Bug Fixes
+
+- **toolbar**: match Google Docs selection states and split ESM chunks ([61314df](https://github.com/stacksjs/ts-medium-editor/commit/61314df)) _(by glennmichael123 <gtorregosa@gmail.com>)_
+
+## 🧹 Chores
+
+- release v0.2.5 ([90b0012](https://github.com/stacksjs/ts-medium-editor/commit/90b0012)) _(by glennmichael123 <gtorregosa@gmail.com>)_
+
+## Contributors
+
+- _glennmichael123 <gtorregosa@gmail.com>_
+
 [Compare changes](https://github.com/stacksjs/ts-medium-editor/compare/v0.2.3...v0.2.4)
 
 ## 🐛 Bug Fixes
