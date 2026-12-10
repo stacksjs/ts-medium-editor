@@ -1,6 +1,7 @@
-import { readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'bun:test'
+import process from 'node:process'
+import { beforeAll, describe, expect, it } from 'bun:test'
 
 const root = join(import.meta.dir, '..')
 const distDir = join(root, 'dist')
@@ -15,6 +16,13 @@ function totalBytes(directory: string): number {
 }
 
 describe('bundle size (#1896)', () => {
+  beforeAll(async () => {
+    if (!existsSync(join(distDir, 'index.js'))) {
+      const proc = Bun.spawn([process.execPath, 'build.ts'], { cwd: root, stdout: 'ignore', stderr: 'inherit' })
+      expect(await proc.exited).toBe(0)
+    }
+  })
+
   it('ships a compact dist/ directory well under the old 872 KB footprint', () => {
     const bytes = totalBytes(distDir)
     expect(bytes).toBeLessThan(350 * 1024)
