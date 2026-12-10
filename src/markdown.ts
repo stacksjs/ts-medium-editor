@@ -1,322 +1,410 @@
 /**
- * HTML to Markdown serialization.
+ * Zero-dependency HTML <-> Markdown conversion with GFM tables, task lists,
+ * GitHub callouts, whitespace-safe emphasis, and `{size:N}...{/size}` font sizes.
  *
- * The editor produces HTML, but a great many consumers store Markdown: static
- * site generators, newsletters, git-backed publishing, anything that wants the
- * source to survive the editor it was written in. `markdownShortcuts` already
- * lets a writer *type* Markdown; this is the other half, letting the host read
- * Markdown back out.
- *
- * Deliberately narrow. It covers the constructs this editor can produce, and
- * nothing else. A general HTML-to-Markdown converter has to guess at arbitrary
- * markup, and guessing is how you get a document that round-trips into
- * something subtly different every time it is saved.
- *
- * @module ts-medium-editor/markdown
+ * @module ts-wysiwyg/markdown
  */
+
+export const ZERO_WIDTH_ANCHOR: string = '\u200B'
+export const FONT_SIZES: readonly [12, 14, 16, 18, 20, 24, 30, 36] = [12, 14, 16, 18, 20, 24, 30, 36] as const
+export const DEFAULT_FONT_SIZE: number = 18
+
+const CLASS_TO_SIZE: Record<string, number> = {
+  'text-xs': 12,
+  'text-sm': 14,
+  'text-base': 16,
+  'text-lg': 18,
+  'text-xl': 20,
+  'text-2xl': 24,
+  'text-3xl': 30,
+  'text-4xl': 36,
+}
 
 export interface ToMarkdownOptions {
-  /**
-   * Bullet used for unordered list items. Default `-`.
-   *
-   * Configurable because linters disagree: `-` is the common default, but a
-   * project pinned to `*` would otherwise be reformatted on every save.
-   */
   bullet?: '-' | '*' | '+'
-
-  /**
-   * Emphasis delimiter for `<em>`. Default `_`.
-   *
-   * `*` collides with the bullet character at the start of a line, which some
-   * parsers resolve as a list item. `_` avoids the ambiguity entirely.
-   */
   emphasis?: '_' | '*'
+  fontSizes?: boolean
+  defaultFontSize?: number
 }
 
-/**
- * Stands in for a hard break's two trailing spaces until the final trim pass
- * has run. A character no writer can type, so it cannot collide with content.
- */
+export interface FromMarkdownOptions {
+  fontSizes?: boolean
+  defaultFontSize?: number
+}
+
 const HARD_BREAK = String.fromCharCode(0)
+const CALLOUT_RE = /^(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)$/
 
-/** Characters that would otherwise be read as Markdown syntax. */
-function escapeText(value: string): string {
-  return value
-    // Backslash first, or the escapes added below get escaped in turn.
-    .replace(/\\/g, '\\\\')
-    .replace(/([*_`[\]])/g, '\\$1')
-    // Only at the start of a line, where they actually mean something.
-    .replace(/^(\s*)([#>])/gm, '$1\\$2')
+const escMd = (s: string): string =>
+  s.replace(/\\/g, '\\\\').replace(/([*_`[\]~])/g, '\\$1').replace(/^(\s*)([#>])/gm, '$1\\$2')
+
+const escHtml = (s: string): string =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+const collapseWs = (s: string): string =>
+  s.replace(/\u200B/g, '').replace(/\s+/g, ' ')
+
+const isSpace = (ch: string): boolean => ch === HARD_BREAK || /\s/.test(ch)
+
+function wrap(text: string, open: string, close: string = open): string {
+  let s = 0
+  let e = text.length
+  while (s < e && isSpace(text[s]!)) s++
+  while (e > s && isSpace(text[e - 1]!)) e--
+  return s === e ? text : `${text.slice(0, s)}${open}${text.slice(s, e)}${close}${text.slice(e)}`
 }
 
-function collapseWhitespace(value: string): string {
-  return value.replace(/\s+/g, ' ')
-}
+function readInlineStyle(el: HTMLElement): { bold: -1 | 0 | 1, italic: -1 | 0 | 1, strike: 0 | 1, size: number | null } {
+  const style = el.getAttribute('style') || ''
+  let bold: -1 | 0 | 1 = 0
+  let italic: -1 | 0 | 1 = 0
+  let strike: 0 | 1 = 0
+  let size: number | null = Number.parseInt(el.getAttribute('data-font-size') || '', 10) || null
 
-function isBoundarySpace(ch: string): boolean {
-  return ch === HARD_BREAK || /\s/.test(ch)
-}
-
-/**
- * Wrap `text` in inline emphasis delimiters (`**` or `_`), moving any leading
- * or trailing whitespace (and hard-break sentinels) outside the markers so
- * `<b>word&nbsp;</b>next` becomes valid CommonMark `**word** next` rather than
- * literal `**word **next`.
- */
-function wrapEmphasis(text: string, delimiter: string): string {
-  let start = 0
-  let end = text.length
-  while (start < end && isBoundarySpace(text[start])) start++
-  while (end > start && isBoundarySpace(text[end - 1])) end--
-  // Empty emphasis marks would render as literal asterisks/underscores.
-  if (start === end) return text
-  return `${text.slice(0, start)}${delimiter}${text.slice(start, end)}${delimiter}${text.slice(end)}`
-}
-
-function inlineStyleFormatting(element: HTMLElement): { bold: 'on' | 'off' | null, italic: 'on' | 'off' | null } {
-  const style = element.getAttribute('style')
-  if (!style) return { bold: null, italic: null }
-
-  let bold: 'on' | 'off' | null = null
-  const weightMatch = /font-weight\s*:\s*([^;]+)/i.exec(style)
-  if (weightMatch) {
-    const weight = weightMatch[1]!.trim().toLowerCase()
-    if (weight === 'normal' || weight === 'lighter') bold = 'off'
-    else if (weight === 'bold' || weight === 'bolder') bold = 'on'
-    else {
-      const numeric = Number.parseInt(weight, 10)
-      if (!Number.isNaN(numeric)) bold = numeric >= 600 ? 'on' : 'off'
+  if (!size && el.classList) {
+    for (const cls of el.classList) {
+      if (CLASS_TO_SIZE[cls]) {
+        size = CLASS_TO_SIZE[cls]!
+        break
+      }
     }
   }
 
-  let italic: 'on' | 'off' | null = null
-  const styleMatch = /font-style\s*:\s*([^;]+)/i.exec(style)
-  if (styleMatch) {
-    const fontStyle = styleMatch[1]!.trim().toLowerCase()
-    if (fontStyle === 'normal') italic = 'off'
-    else if (fontStyle === 'italic' || fontStyle === 'oblique') italic = 'on'
+  if (style) {
+    const wm = /font-weight\s*:\s*([^;]+)/i.exec(style)
+    if (wm) {
+      const w = wm[1]!.trim().toLowerCase()
+      const n = Number.parseInt(w, 10)
+      bold = (w === 'normal' || w === 'lighter') ? -1 : (w === 'bold' || w === 'bolder') ? 1 : (!Number.isNaN(n) ? (n >= 600 ? 1 : -1) : 0)
+    }
+    const sm = /font-style\s*:\s*([^;]+)/i.exec(style)
+    if (sm) {
+      const fs = sm[1]!.trim().toLowerCase()
+      italic = fs === 'normal' ? -1 : (fs === 'italic' || fs === 'oblique') ? 1 : 0
+    }
+    if (/text-decoration(?:-line)?\s*:[^;]*line-through/i.test(style)) strike = 1
+    if (!size) {
+      const fm = /font-size\s*:\s*(\d+(?:\.\d+)?)px/i.exec(style)
+      if (fm) size = Math.round(Number.parseFloat(fm[1]!))
+    }
   }
 
-  return { bold, italic }
+  return { bold, italic, strike, size }
 }
 
-/**
- * Whether rendered output carries no actual content.
- *
- * Hard-break sentinels count as blank: a `<p><br></p>` is what a browser
- * leaves in a cleared field, and treating its break as content would emit a
- * paragraph made of nothing but a line break.
- */
-function isBlank(value: string): boolean {
-  return !value.split(HARD_BREAK).join('').trim()
+/** Strip `{size:N}` / `{/size}` font-size markers from Markdown text. */
+export function stripFontSizeMarkers(text: string): string {
+  return text.replace(/\{size:\d+\}|\{\/size\}/g, '')
 }
 
-/**
- * Convert an HTML string, or a DOM element's contents, to Markdown.
- *
- * Returns an empty string for empty input, including the `<p><br></p>` that
- * contenteditable leaves behind when a writer clears the field, so a caller can
- * test the result for truthiness rather than comparing against placeholder
- * markup.
- *
- * @example
- * ```ts
- * toMarkdown('<h2>Title</h2><p>Some <strong>bold</strong> text.</p>')
- * // '## Title\n\nSome **bold** text.'
- * ```
- */
+/** Whether an HTML string represents an empty editor surface. */
+export function isEmptyHtml(html: string): boolean {
+  if (/<(?:img|iframe|video|audio|hr|table)\b/i.test(html)) return false
+  return !html.replace(/\u200B/g, '').replace(/<br\s*\/?>/gi, '').replace(/&nbsp;/gi, ' ').replace(/<[^>]+>/g, '').trim()
+}
+
+/** Convert HTML (string or DOM element) to CommonMark + GFM Markdown. */
 export function toMarkdown(source: string | HTMLElement, options: ToMarkdownOptions = {}): string {
   const bullet = options.bullet || '-'
   const emphasis = options.emphasis || '_'
+  const emitSizes = options.fontSizes !== false
+  const defaultSize = options.defaultFontSize ?? DEFAULT_FONT_SIZE
 
   let root: HTMLElement
   if (typeof source === 'string') {
-    // A detached container: parsing into one keeps this usable off the main
-    // document and avoids any chance of the input being rendered.
+    if (isEmptyHtml(source)) return ''
     root = document.createElement('div')
     root.innerHTML = source
   }
   else {
+    if (isEmptyHtml(source.innerHTML)) return ''
     root = source
   }
 
-  const renderChildren = (node: Node, listDepth: number): string =>
-    Array.from(node.childNodes).map(child => render(child, listDepth)).join('')
+  const children = (node: Node, depth: number): string =>
+    Array.from(node.childNodes).map(c => render(c, depth)).join('')
 
-  const render = (node: Node, listDepth: number): string => {
-    if (node.nodeType === 3) return escapeText(collapseWhitespace(node.textContent || ''))
+  const applyStyledInline = (el: HTMLElement, content: string, tagBold: boolean, tagItalic: boolean): string => {
+    const st = readInlineStyle(el)
+    let out = content
+    if ((tagItalic && st.italic !== -1) || (!tagItalic && st.italic === 1)) out = wrap(out, emphasis)
+    if (st.strike === 1) out = wrap(out, '~~')
+    if ((tagBold && st.bold !== -1) || (!tagBold && st.bold === 1)) out = wrap(out, '**')
+    if (emitSizes && st.size && st.size !== defaultSize) out = wrap(out, `{size:${st.size}}`, '{/size}')
+    return out
+  }
+
+  const renderCallout = (el: HTMLElement, depth: number): string | null => {
+    const type = el.getAttribute('data-callout')?.toUpperCase()
+    if (!type || !CALLOUT_RE.test(type)) return null
+    const body = children(el, depth).replace(/\n{3,}/g, '\n\n').trim()
+    const quoted = body ? `\n${body.split('\n').map(l => `> ${l}`.trimEnd()).join('\n')}` : ''
+    return `\n\n> [!${type}]${quoted}\n\n`
+  }
+
+  function render(node: Node, depth: number): string {
+    if (node.nodeType === 3) return escMd(collapseWs(node.textContent || ''))
     if (node.nodeType !== 1) return ''
 
-    const element = node as HTMLElement
-    const tag = element.tagName
-    const inner = () => renderChildren(element, listDepth)
+    const el = node as HTMLElement
+    const tag = el.tagName
+    const inner = () => children(el, depth)
 
     switch (tag) {
-      case 'BR':
-        // Two trailing spaces is the portable hard break. A bare newline is
-        // read as a soft wrap by most parsers and disappears on render.
-        //
-        // Emitted as a sentinel because the final pass trims trailing
-        // whitespace from every line, which would otherwise delete exactly the
-        // two spaces that make this a break at all.
-        return `${HARD_BREAK}\n`
-
-      case 'HR':
-        return '\n\n---\n\n'
-
+      case 'BR': return `${HARD_BREAK}\n`
+      case 'HR': return '\n\n---\n\n'
       case 'STRONG':
-      case 'B': {
-        const inlineStyle = inlineStyleFormatting(element)
-        let content = inner()
-        if (inlineStyle.italic === 'on') content = wrapEmphasis(content, emphasis)
-        return inlineStyle.bold === 'off' ? content : wrapEmphasis(content, '**')
-      }
-
+      case 'B': return applyStyledInline(el, inner(), true, false)
       case 'EM':
-      case 'I': {
-        const inlineStyle = inlineStyleFormatting(element)
-        let content = inner()
-        if (inlineStyle.italic !== 'off') content = wrapEmphasis(content, emphasis)
-        if (inlineStyle.bold === 'on') content = wrapEmphasis(content, '**')
-        return content
-      }
-
-      case 'SPAN': {
-        const inlineStyle = inlineStyleFormatting(element)
-        let content = inner()
-        if (inlineStyle.italic === 'on') content = wrapEmphasis(content, emphasis)
-        if (inlineStyle.bold === 'on') content = wrapEmphasis(content, '**')
-        return content
-      }
-
+      case 'I': return applyStyledInline(el, inner(), false, true)
+      case 'SPAN': return applyStyledInline(el, inner(), false, false)
+      case 'S':
+      case 'DEL':
+      case 'STRIKE': return wrap(inner(), '~~')
       case 'CODE': {
-        // Inline code is not escaped: inside backticks, Markdown syntax is
-        // already literal, and escaping would show the backslashes.
-        const text = collapseWhitespace(element.textContent || '')
-        return text ? `\`${text}\`` : ''
+        if (el.parentElement?.tagName === 'PRE') return el.textContent || ''
+        const text = (el.textContent || '').replace(/\u200B/g, '')
+        if (!text) return ''
+        const fence = text.includes('`') ? '``' : '`'
+        return `${fence}${text.startsWith('`') || text.endsWith('`') ? ` ${text} ` : text}${fence}`
       }
-
       case 'PRE': {
-        const text = (element.textContent || '').replace(/\n+$/, '')
-        return text ? `\n\n\`\`\`\n${text}\n\`\`\`\n\n` : ''
+        const code = el.querySelector('code')
+        const lang = /language-([\w-]+)/.exec(code?.className || el.className || '')?.[1] || el.getAttribute('data-language') || ''
+        const text = ((code ? code.textContent : el.textContent) || '').replace(/\u200B/g, '').replace(/\n+$/, '')
+        return text ? `\n\n\`\`\`${lang}\n${text}\n\`\`\`\n\n` : ''
       }
-
       case 'A': {
-        const href = element.getAttribute('href') || ''
+        const href = el.getAttribute('href') || ''
         const text = inner()
-        if (!href) return text
-        // Parentheses in a URL would close the link early.
-        return `[${text}](${href.replace(/\(/g, '%28').replace(/\)/g, '%29')})`
+        return href ? `[${text}](${href.replace(/\(/g, '%28').replace(/\)/g, '%29')})` : text
       }
-
       case 'IMG': {
-        const src = element.getAttribute('src') || ''
-        const alt = element.getAttribute('alt') || ''
-        // A figure's caption travels as the image title, which is where
-        // `renderArticle` reads it back from.
-        const figure = element.closest('figure')
-        const caption = figure?.querySelector(':scope > figcaption')?.textContent?.trim()
-          || element.getAttribute('title') || ''
-        // Double quotes unless the caption has them, then single quotes.
+        const src = el.getAttribute('src') || ''
+        if (!src) return ''
+        const alt = el.getAttribute('alt') || ''
+        const caption = el.closest('figure')?.querySelector(':scope > figcaption')?.textContent?.trim() || el.getAttribute('title') || ''
         const title = !caption ? '' : caption.includes('"') ? ` '${caption.replace(/'/g, '\u2019')}'` : ` "${caption}"`
-        return src ? `![${alt}](${src}${title})` : ''
+        return `![${alt}](${src}${title})`
       }
-
       case 'FIGCAPTION':
-        // Carried on the image above as its title.
-        return ''
-
       case 'NOSCRIPT':
-        // Only ever a fallback for something rendered next to it.
-        return ''
-
+      case 'INPUT': return ''
       case 'IFRAME': {
-        // An embed goes back to the bare link it was made from, which
-        // `renderArticle` keeps on the figure; a foreign iframe keeps its src.
-        const src = element.closest('figure')?.getAttribute('data-href') || element.getAttribute('src') || ''
+        const src = el.closest('figure')?.getAttribute('data-href') || el.getAttribute('src') || ''
         return src ? `\n\n${src}\n\n` : ''
       }
-
       case 'H1':
       case 'H2':
       case 'H3':
       case 'H4':
       case 'H5':
       case 'H6': {
-        const level = Number(tag.slice(1))
         const text = inner().trim()
-        return text ? `\n\n${'#'.repeat(level)} ${text}\n\n` : ''
+        return text ? `\n\n${'#'.repeat(Number(tag[1]))} ${text}\n\n` : ''
       }
-
       case 'BLOCKQUOTE': {
-        // Collapsed before prefixing: the block padding around each child
-        // paragraph would otherwise become three empty `>` lines between them.
-        const text = renderChildren(element, listDepth).replace(/\n{3,}/g, '\n\n').trim()
-        if (!text) return ''
-        return `\n\n${text.split('\n').map(line => `> ${line}`.trimEnd()).join('\n')}\n\n`
+        const callout = renderCallout(el, depth)
+        if (callout) return callout
+        const body = children(el, depth).replace(/\n{3,}/g, '\n\n').trim()
+        return body ? `\n\n${body.split('\n').map(l => `> ${l}`.trimEnd()).join('\n')}\n\n` : ''
       }
-
       case 'UL':
       case 'OL': {
-        const text = renderChildren(element, listDepth + 1).replace(/\n+$/, '')
+        const text = children(el, depth + 1).replace(/\n+$/, '')
         return text ? `\n\n${text}\n\n` : ''
       }
-
       case 'LI': {
-        const parent = element.parentElement
-        const ordered = parent?.tagName === 'OL'
-        const index = parent ? Array.from(parent.children).indexOf(element) + 1 : 1
-        const marker = ordered ? `${index}.` : bullet
-        // Nested lists indent by two spaces per level, which every parser
-        // accepts; four would be read as a code block by some.
-        const indent = '  '.repeat(Math.max(0, listDepth - 1))
-        const text = renderChildren(element, listDepth).trim()
-        return text ? `${indent}${marker} ${text}\n` : ''
+        const parent = el.parentElement
+        const cb = el.querySelector(':scope > input[type="checkbox"]') as HTMLInputElement | null
+        const isTask = Boolean(cb || parent?.getAttribute('data-task-list') === 'true' || el.hasAttribute('data-checked'))
+        const checked = cb ? cb.checked : el.getAttribute('data-checked') === 'true'
+        const idx = parent ? Array.from(parent.children).indexOf(el) + 1 : 1
+        const marker = isTask ? `${bullet} [${checked ? 'x' : ' '}]` : (parent?.tagName === 'OL' ? `${idx}.` : bullet)
+        const text = children(el, depth).replace(/^\n+|\n+$/g, '').trim()
+        return text ? `${'  '.repeat(Math.max(0, depth - 1))}${marker} ${text}\n` : ''
       }
-
+      case 'TABLE': {
+        const matrix = Array.from(el.querySelectorAll('tr'))
+          .map(r => Array.from(r.children).filter(c => c.tagName === 'TH' || c.tagName === 'TD').map(c => children(c, 0).replace(/\n+/g, ' ').replace(/\|/g, '\\|').trim()))
+          .filter(r => r.length > 0)
+        if (matrix.length === 0) return ''
+        const cols = Math.max(...matrix.map(r => r.length))
+        const row = (r: string[]): string => `| ${Array.from({ length: cols }, (_, i) => r[i] || '').join(' | ')} |`
+        return `\n\n${[row(matrix[0]!), `| ${Array.from({ length: cols }, () => '---').join(' | ')} |`, ...matrix.slice(1).map(row)].join('\n')}\n\n`
+      }
+      case 'DIV': {
+        const callout = renderCallout(el, depth)
+        if (callout) return callout
+        const rendered = inner().replace(new RegExp(`(?:${HARD_BREAK}\\n?)+$`), '')
+        return !rendered.split(HARD_BREAK).join('').replace(/\u200B/g, '').trim() ? '' : `\n\n${rendered.trim()}\n\n`
+      }
       case 'P':
-      case 'DIV':
       case 'FIGURE': {
-        const rendered = inner()
-        if (isBlank(rendered)) return ''
-        return `\n\n${rendered.trim()}\n\n`
+        const rendered = inner().replace(new RegExp(`(?:${HARD_BREAK}\\n?)+$`), '')
+        return !rendered.split(HARD_BREAK).join('').replace(/\u200B/g, '').trim() ? '' : `\n\n${rendered.trim()}\n\n`
       }
-
-      default:
-        // Unknown tags contribute their children rather than disappearing. A
-        // <span> wrapper should never cost the writer their sentence.
-        return inner()
+      default: return inner()
     }
   }
 
-  return renderChildren(root, 0)
-    // Collapse the block padding above into at most one blank line.
+  let md = children(root, 0)
+    .replace(/\u200B/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .split('\n')
-    .map(line => line.trimEnd())
+    .map(l => l.trimEnd())
     .join('\n')
-    // A hard break at the very end has nothing left to break.
     .replace(new RegExp(`(?:${HARD_BREAK}\\n?)+$`), '')
     .trim()
-    // Now that every line has been trimmed, put the remaining breaks back.
     .replace(new RegExp(HARD_BREAK, 'g'), '  ')
+
+  if (emitSizes && md.includes('{size:')) {
+    let prev = ''
+    while (md !== prev) {
+      prev = md
+      md = md.replace(/(\*\*|_|~~)(\{size:\d+\})([\s\S]*?)(\{\/size\})\1/g, '$2$1$3$1$4')
+    }
+  }
+
+  return md
 }
 
-/**
- * Whether an editor's HTML is empty in the way contenteditable means it.
- *
- * A cleared field is rarely an empty string: browsers leave `<p><br></p>`,
- * `<br>`, or a stray `&nbsp;`. Consumers checking whether a draft is worth
- * saving need this rather than a truthiness test on `innerHTML`.
- */
-export function isEmptyHtml(html: string): boolean {
-  // Void elements that are content in their own right. Stripping tags to
-  // count text would call a post containing only a photograph empty.
-  if (/<(?:img|iframe|video|audio|hr)\b/i.test(html)) return false
+const safeHref = (url: string): string => (/^(?:javascript|vbscript|data):/i.test(url.trim()) ? '' : url.trim())
 
-  return !html
-    .replace(/<br\s*\/?>/gi, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/<[^>]+>/g, '')
-    .trim()
+function renderInline(text: string, emitSizes: boolean, defaultSize: number): string {
+  const tokens: string[] = []
+  const stash = (html: string): string => `\u0001${tokens.push(html) - 1}\u0002`
+
+  let out = text
+    .replace(/``([^`]+)``|`([^`]+)`/g, (_m, a: string, b: string) => stash(`<code>${escHtml((a ?? b).trim())}</code>`))
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+(?:"([^"]*)"|'([^']*)'))?\)/g, (_m, alt: string, src: string, t1: string, t2: string) => {
+      const s = safeHref(src)
+      return s ? stash(`<img src="${escHtml(s)}" alt="${escHtml(alt)}"${(t1 ?? t2) ? ` title="${escHtml(t1 ?? t2)}"` : ''}>`) : escHtml(alt)
+    })
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => {
+      const h = safeHref(href.replace(/%28/g, '(').replace(/%29/g, ')'))
+      const rendered = renderInline(label, emitSizes, defaultSize)
+      return h ? stash(`<a href="${escHtml(h)}">${rendered}</a>`) : rendered
+    })
+
+  out = escHtml(out).replace(/\\([\\*_`[\]~#>])/g, '$1')
+
+  if (emitSizes && out.includes('{size:')) {
+    const re = /\{size:(\d+)\}((?:(?!\{size:\d+\}|\{\/size\})[\s\S])*?)\{\/size\}/g
+    let prev = ''
+    while (out !== prev) {
+      prev = out
+      out = out.replace(re, (_m, raw: string, inner: string) => {
+        const size = Number.parseInt(raw, 10)
+        return !Number.isFinite(size) || size === defaultSize ? inner : `<span data-font-size="${size}" style="font-size: ${size}px">${inner}</span>`
+      })
+    }
+  }
+
+  return out
+    .replace(/\*\*\*([\s\S]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/~~([\s\S]+?)~~/g, '<s>$1</s>')
+    .replace(/(^|[^\w\\])_([^_\n]+?)_(?=$|[^\w])/g, '$1<em>$2</em>')
+    .replace(/\*([^*\n]+?)\*/g, '<em>$1</em>')
+    .replace(/ {2}\n/g, '<br>')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\u0001(\d+)\u0002/g, (_m, idx: string) => tokens[Number(idx)] ?? '')
+}
+
+const splitRow = (line: string): string[] =>
+  line.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(c => c.replace(/\\\|/g, '|').trim())
+
+/** Convert Markdown to clean semantic HTML suitable for `ts-wysiwyg`. */
+export function fromMarkdown(markdown: string, options: FromMarkdownOptions = {}): string {
+  const emitSizes = options.fontSizes !== false
+  const defaultSize = options.defaultFontSize ?? DEFAULT_FONT_SIZE
+  const normalized = markdown.replace(/\r\n?/g, '\n').trim()
+  if (!normalized) return ''
+
+  const lines = normalized.split('\n')
+  const blocks: string[] = []
+  let i = 0
+
+  while (i < lines.length) {
+    const line = lines[i]!
+    if (!line.trim()) {
+      i++
+      continue
+    }
+
+    const fence = /^```([\w-]*)\s*$/.exec(line.trim())
+    if (fence) {
+      const lang = fence[1] || ''
+      const codeLines: string[] = []
+      for (i++; i < lines.length && !/^```\s*$/.test(lines[i]!.trim()); i++) codeLines.push(lines[i]!)
+      if (i < lines.length) i++
+      blocks.push(`<pre${lang ? ` data-language="${escHtml(lang)}"` : ''}><code${lang ? ` class="language-${escHtml(lang)}"` : ''}>${escHtml(codeLines.join('\n'))}</code></pre>`)
+      continue
+    }
+
+    if (/^(?:\s*[-*_]\s*){3,}$/.test(line)) {
+      blocks.push('<hr>')
+      i++
+      continue
+    }
+
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line)
+    if (heading) {
+      const lvl = heading[1]!.length
+      blocks.push(`<h${lvl}>${renderInline(heading[2]!.replace(/\s+#+\s*$/, '').trim(), emitSizes, defaultSize)}</h${lvl}>`)
+      i++
+      continue
+    }
+
+    if (line.includes('|') && i + 1 < lines.length && splitRow(lines[i + 1]!).every(c => /^:?-{3,}:?$/.test(c))) {
+      const heads = splitRow(line)
+      const aligns = splitRow(lines[i + 1]!).map(c => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : ''))
+      const body: string[][] = []
+      for (i += 2; i < lines.length && lines[i]!.includes('|') && lines[i]!.trim(); i++) body.push(splitRow(lines[i]!))
+      const cell = (tag: string, v: string, idx: number): string =>
+        `<${tag}${aligns[idx] ? ` style="text-align: ${aligns[idx]}"` : ''}>${renderInline(v, emitSizes, defaultSize)}</${tag}>`
+      blocks.push(`<table><thead><tr>${heads.map((h, idx) => cell('th', h, idx)).join('')}</tr></thead><tbody>${body.map(r => `<tr>${heads.map((_, idx) => cell('td', r[idx] || '', idx)).join('')}</tr>`).join('')}</tbody></table>`)
+      continue
+    }
+
+    if (/^\s*>/.test(line)) {
+      const qLines: string[] = []
+      while (i < lines.length && /^\s*>/.test(lines[i]!)) qLines.push(lines[i++]!.replace(/^\s*>\s?/, ''))
+      const cm = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(qLines[0]!.trim())
+      blocks.push(cm
+        ? `<div class="wysiwyg-callout" data-callout="${cm[1]!.toUpperCase()}">${fromMarkdown(qLines.slice(1).join('\n'), options) || '<p><br></p>'}</div>`
+        : `<blockquote>${fromMarkdown(qLines.join('\n'), options)}</blockquote>`)
+      continue
+    }
+
+    if (/^\s*(?:[-*+]|\d+\.)\s+/.test(line)) {
+      const isTask = /^\s*[-*+]\s+\[([ xX])\]\s+/.test(line)
+      const isOl = /^\s*\d+\.\s+/.test(line)
+      const items: string[] = []
+      while (i < lines.length) {
+        const cur = lines[i]!
+        const m = isTask ? /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(cur) : (isOl ? /^\s*\d+\.\s+(.*)$/.exec(cur) : /^\s*[-*+]\s+(.*)$/.exec(cur))
+        if (!m) break
+        i++
+        if (isTask) {
+          const checked = m[1]!.toLowerCase() === 'x'
+          items.push(`<li data-checked="${checked}"><input type="checkbox"${checked ? ' checked' : ''}><span>${renderInline(m[2]!, emitSizes, defaultSize)}</span></li>`)
+        }
+        else {
+          items.push(`<li>${renderInline(m[1]!, emitSizes, defaultSize)}</li>`)
+        }
+      }
+      blocks.push(isTask ? `<ul data-task-list="true">${items.join('')}</ul>` : isOl ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`)
+      continue
+    }
+
+    const pLines: string[] = []
+    while (i < lines.length && lines[i]!.trim() && !/^(?:```|#{1,6}\s|\s*>|\s*(?:[-*+]|\d+\.)\s|(?:\s*[-*_]\s*){3,}$)/.test(lines[i]!)) {
+      pLines.push(lines[i++]!)
+    }
+    blocks.push(`<p>${renderInline(pLines.join('\n'), emitSizes, defaultSize)}</p>`)
+  }
+
+  return blocks.join('')
 }

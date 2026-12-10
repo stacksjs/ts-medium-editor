@@ -8,7 +8,7 @@ async function build(): Promise<void> {
   // minification so shared editor modules emit once rather than duplicating
   // across root, `./stx`, `./article`, and `./markdown` imports (#1896).
   const esm = await Bun.build({
-    entrypoints: ['src/index.ts', 'src/stx/index.ts', 'src/article/index.ts', 'src/markdown.ts'],
+    entrypoints: ['src/index.ts', 'src/wysiwyg/index.ts', 'src/stx/index.ts', 'src/article/index.ts', 'src/markdown.ts'],
     target: 'browser',
     outdir: './dist',
     splitting: true,

@@ -35,3 +35,6 @@ for (const key of Object.getOwnPropertyNames(Object.getPrototypeOf(win))) {
 
 // Ensure window is set
 ;(globalThis as any).window = win
+Object.defineProperty(globalThis, 'localStorage', { value: win.localStorage, configurable: true, writable: true })
+Object.defineProperty(globalThis, 'sessionStorage', { value: win.sessionStorage, configurable: true, writable: true })
+;(globalThis as any).MutationObserver = win.MutationObserver

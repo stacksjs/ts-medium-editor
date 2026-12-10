@@ -1,8 +1,8 @@
 {
   "name": "ts-medium-editor",
   "type": "module",
-  "version": "0.2.5",
-  "description": "A modern, minimal & performant Medium-like rich text editor.",
+  "version": "0.3.0",
+  "description": "A modern, minimal & performant Medium-like and WordPress-style WYSIWYG rich text editor.",
   "author": "Chris Breuer <chris@stacksjs.org>",
   "license": "MIT",
   "homepage": "https://github.com/stacksjs/ts-medium-editor#readme",
@@ -25,6 +25,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./wysiwyg": {
+      "types": "./dist/wysiwyg/index.d.ts",
+      "import": "./dist/wysiwyg/index.js"
     },
     "./markdown": {
       "types": "./dist/markdown.d.ts",

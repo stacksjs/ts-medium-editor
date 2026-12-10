@@ -1,0 +1,482 @@
+/*
+ * ts-wysiwyg default theme
+ * Token-driven light & dark styles with >= 4.5:1 WCAG AA contrast and crisp
+ * 4px (0.25rem) flex toolbar button spacing.
+ */
+
+:root {
+  --wysiwyg-bg: #ffffff;
+  --wysiwyg-surface-bg: #ffffff;
+  --wysiwyg-toolbar-bg: #f8fafc;
+  --wysiwyg-popover-bg: #ffffff;
+  --wysiwyg-text: #0f172a;
+  --wysiwyg-muted: #475569;
+  --wysiwyg-placeholder: #64748b;
+  --wysiwyg-border: #cbd5e1;
+  --wysiwyg-border-focus: #2563eb;
+  --wysiwyg-btn-bg: transparent;
+  --wysiwyg-btn-hover-bg: #e2e8f0;
+  --wysiwyg-btn-text: #1e293b;
+  --wysiwyg-btn-active-bg: #1d4ed8;
+  --wysiwyg-btn-active-text: #ffffff;
+  --wysiwyg-code-bg: #f1f5f9;
+  --wysiwyg-quote-border: #2563eb;
+  --wysiwyg-radius: 0.5rem;
+  --wysiwyg-btn-radius: 0.375rem;
+  --wysiwyg-shadow: 0 10px 25px -5px rgb(15 23 42 / 0.16), 0 4px 10px -4px rgb(15 23 42 / 0.08);
+  --wysiwyg-font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --wysiwyg-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --wysiwyg-bg: #0f172a;
+    --wysiwyg-surface-bg: #0f172a;
+    --wysiwyg-toolbar-bg: #1e293b;
+    --wysiwyg-popover-bg: #1e293b;
+    --wysiwyg-text: #f8fafc;
+    --wysiwyg-muted: #cbd5e1;
+    --wysiwyg-placeholder: #94a3b8;
+    --wysiwyg-border: #334155;
+    --wysiwyg-border-focus: #60a5fa;
+    --wysiwyg-btn-hover-bg: #334155;
+    --wysiwyg-btn-text: #f1f5f9;
+    --wysiwyg-btn-active-bg: #3b82f6;
+    --wysiwyg-btn-active-text: #ffffff;
+    --wysiwyg-code-bg: #1e293b;
+    --wysiwyg-quote-border: #60a5fa;
+  }
+}
+
+[data-theme='dark'],
+.dark {
+  --wysiwyg-bg: #0f172a;
+  --wysiwyg-surface-bg: #0f172a;
+  --wysiwyg-toolbar-bg: #1e293b;
+  --wysiwyg-popover-bg: #1e293b;
+  --wysiwyg-text: #f8fafc;
+  --wysiwyg-muted: #cbd5e1;
+  --wysiwyg-placeholder: #94a3b8;
+  --wysiwyg-border: #334155;
+  --wysiwyg-border-focus: #60a5fa;
+  --wysiwyg-btn-hover-bg: #334155;
+  --wysiwyg-btn-text: #f1f5f9;
+  --wysiwyg-btn-active-bg: #3b82f6;
+  --wysiwyg-btn-active-text: #ffffff;
+  --wysiwyg-code-bg: #1e293b;
+  --wysiwyg-quote-border: #60a5fa;
+}
+
+.wysiwyg-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--wysiwyg-font-sans);
+  color: var(--wysiwyg-text);
+  background: var(--wysiwyg-bg);
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-radius);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.wysiwyg-root.is-focused {
+  border-color: var(--wysiwyg-border-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--wysiwyg-border-focus) 25%, transparent);
+}
+
+.wysiwyg-root.is-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Toolbar (Static & Floating Bubble) ------------------------------------- */
+
+.wysiwyg-toolbar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem;
+  background: var(--wysiwyg-toolbar-bg);
+  border-bottom: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-radius) var(--wysiwyg-radius) 0 0;
+  user-select: none;
+}
+
+.wysiwyg-toolbar--floating {
+  position: absolute;
+  z-index: 50;
+  flex-wrap: nowrap;
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-radius);
+  background: var(--wysiwyg-popover-bg);
+  box-shadow: var(--wysiwyg-shadow);
+}
+
+.wysiwyg-toolbar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 1.25rem;
+  margin: 0 0.125rem;
+  background: var(--wysiwyg-border);
+}
+
+.wysiwyg-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.875rem;
+  height: 1.875rem;
+  padding: 0 0.4375rem;
+  border: 1px solid transparent;
+  border-radius: var(--wysiwyg-btn-radius);
+  background: var(--wysiwyg-btn-bg);
+  color: var(--wysiwyg-btn-text);
+  font: 500 0.8125rem/1 var(--wysiwyg-font-sans);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.wysiwyg-toolbar-btn:hover:not(:disabled) {
+  background: var(--wysiwyg-btn-hover-bg);
+}
+
+.wysiwyg-toolbar-btn:focus-visible {
+  outline: 2px solid var(--wysiwyg-border-focus);
+  outline-offset: 1px;
+}
+
+.wysiwyg-toolbar-btn.is-active,
+.wysiwyg-toolbar-btn[aria-pressed='true'] {
+  background: var(--wysiwyg-btn-active-bg);
+  color: var(--wysiwyg-btn-active-text);
+}
+
+.wysiwyg-toolbar-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.wysiwyg-toolbar-select,
+.wysiwyg-fontsize-select {
+  height: 1.875rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-btn-radius);
+  background: var(--wysiwyg-surface-bg);
+  color: var(--wysiwyg-text);
+  font: 500 0.8125rem/1 var(--wysiwyg-font-sans);
+  cursor: pointer;
+}
+
+.wysiwyg-fontsize-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.wysiwyg-fontsize-select {
+  min-width: 3rem;
+  font-family: var(--wysiwyg-font-mono);
+  text-align: center;
+}
+
+/* Popover (Link / Color / Callout / Table) ------------------------------- */
+
+.wysiwyg-popover {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0.5rem;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  background: var(--wysiwyg-popover-bg);
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-radius);
+  box-shadow: var(--wysiwyg-shadow);
+}
+
+.wysiwyg-popover[hidden],
+.wysiwyg-toolbar[hidden],
+.wysiwyg-slash-menu[hidden],
+.wysiwyg-trigger-menu[hidden],
+.wysiwyg-anchor-preview[hidden] {
+  display: none;
+}
+
+.wysiwyg-popover-input {
+  min-width: 14rem;
+  height: 1.875rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-btn-radius);
+  background: var(--wysiwyg-surface-bg);
+  color: var(--wysiwyg-text);
+  font-size: 0.8125rem;
+}
+
+.wysiwyg-popover-btn {
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-btn-radius);
+  background: var(--wysiwyg-surface-bg);
+  color: var(--wysiwyg-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.wysiwyg-popover-btn--primary {
+  background: var(--wysiwyg-btn-active-bg);
+  border-color: var(--wysiwyg-btn-active-bg);
+  color: var(--wysiwyg-btn-active-text);
+}
+
+.wysiwyg-swatch-grid {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.wysiwyg-swatch {
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* Editable Surface ------------------------------------------------------- */
+
+.wysiwyg-surface {
+  min-height: 10rem;
+  padding: 1rem 1.125rem;
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--wysiwyg-text);
+  outline: none;
+  overflow-wrap: break-word;
+}
+
+.wysiwyg-surface.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--wysiwyg-placeholder);
+  pointer-events: none;
+}
+
+.wysiwyg-surface p {
+  margin: 0 0 0.75em;
+}
+
+.wysiwyg-surface p:last-child {
+  margin-bottom: 0;
+}
+
+.wysiwyg-surface h1 { font-size: 30px; font-weight: 700; line-height: 1.25; margin: 1em 0 0.5em; }
+.wysiwyg-surface h2 { font-size: 24px; font-weight: 700; line-height: 1.3; margin: 0.9em 0 0.45em; }
+.wysiwyg-surface h3 { font-size: 20px; font-weight: 600; line-height: 1.35; margin: 0.8em 0 0.4em; }
+.wysiwyg-surface h4 { font-size: 18px; font-weight: 600; line-height: 1.4; margin: 0.75em 0 0.35em; }
+
+.wysiwyg-surface a {
+  color: var(--wysiwyg-border-focus);
+  text-decoration: underline;
+}
+
+.wysiwyg-surface code {
+  padding: 0.125em 0.35em;
+  border-radius: 0.25rem;
+  background: var(--wysiwyg-code-bg);
+  font-family: var(--wysiwyg-font-mono);
+  font-size: 0.875em;
+}
+
+.wysiwyg-surface pre {
+  padding: 0.875rem 1rem;
+  border-radius: var(--wysiwyg-btn-radius);
+  background: var(--wysiwyg-code-bg);
+  overflow-x: auto;
+  font-family: var(--wysiwyg-font-mono);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.wysiwyg-surface pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.wysiwyg-surface blockquote {
+  margin: 0.75em 0;
+  padding: 0.25em 0 0.25em 1rem;
+  border-left: 3px solid var(--wysiwyg-quote-border);
+  color: var(--wysiwyg-muted);
+}
+
+.wysiwyg-surface ul[data-task-list='true'] {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+
+.wysiwyg-surface ul[data-task-list='true'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.wysiwyg-surface ul[data-task-list='true'] li[data-checked='true'] > span {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.wysiwyg-surface table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+}
+
+.wysiwyg-surface th,
+.wysiwyg-surface td {
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--wysiwyg-border);
+  text-align: left;
+  min-width: 3rem;
+}
+
+.wysiwyg-surface th {
+  background: var(--wysiwyg-toolbar-bg);
+  font-weight: 600;
+}
+
+/* Callouts --------------------------------------------------------------- */
+
+.wysiwyg-callout {
+  margin: 0.875rem 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #2563eb;
+  border-radius: 0 var(--wysiwyg-btn-radius) var(--wysiwyg-btn-radius) 0;
+  background: color-mix(in srgb, #2563eb 10%, transparent);
+}
+
+.wysiwyg-callout::before {
+  content: attr(data-callout);
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.wysiwyg-callout[data-callout='TIP'] {
+  border-left-color: #16a34a;
+  background: color-mix(in srgb, #16a34a 10%, transparent);
+}
+
+.wysiwyg-callout[data-callout='IMPORTANT'] {
+  border-left-color: #7c3aed;
+  background: color-mix(in srgb, #7c3aed 10%, transparent);
+}
+
+.wysiwyg-callout[data-callout='WARNING'] {
+  border-left-color: #d97706;
+  background: color-mix(in srgb, #d97706 10%, transparent);
+}
+
+.wysiwyg-callout[data-callout='CAUTION'] {
+  border-left-color: #dc2626;
+  background: color-mix(in srgb, #dc2626 10%, transparent);
+}
+
+/* Slash & Trigger Menus -------------------------------------------------- */
+
+.wysiwyg-slash-menu,
+.wysiwyg-trigger-menu {
+  position: absolute;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 15rem;
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 0.25rem;
+  background: var(--wysiwyg-popover-bg);
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-radius);
+  box-shadow: var(--wysiwyg-shadow);
+}
+
+.wysiwyg-slash-item,
+.wysiwyg-trigger-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 0.4375rem 0.625rem;
+  border: 0;
+  border-radius: var(--wysiwyg-btn-radius);
+  background: transparent;
+  color: var(--wysiwyg-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wysiwyg-slash-item.is-active,
+.wysiwyg-slash-item:hover,
+.wysiwyg-trigger-item.is-active,
+.wysiwyg-trigger-item:hover {
+  background: var(--wysiwyg-btn-hover-bg);
+}
+
+.wysiwyg-slash-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-btn-radius);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.wysiwyg-slash-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.wysiwyg-slash-label,
+.wysiwyg-trigger-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.wysiwyg-slash-desc,
+.wysiwyg-trigger-desc {
+  font-size: 0.75rem;
+  color: var(--wysiwyg-muted);
+}
+
+.wysiwyg-mention {
+  display: inline-block;
+  padding: 0 0.35em;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--wysiwyg-border-focus) 14%, transparent);
+  color: var(--wysiwyg-border-focus);
+  font-weight: 500;
+}
+
+.wysiwyg-anchor-preview {
+  position: absolute;
+  z-index: 55;
+  padding: 0.25rem 0.625rem;
+  background: var(--wysiwyg-popover-bg);
+  border: 1px solid var(--wysiwyg-border);
+  border-radius: var(--wysiwyg-btn-radius);
+  box-shadow: var(--wysiwyg-shadow);
+  font-size: 0.75rem;
+}

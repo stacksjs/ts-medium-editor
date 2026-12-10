@@ -50,6 +50,9 @@
  * @module ts-medium-editor/stx
  */
 
+export { mountWysiwyg } from './wysiwyg'
+export type { MountedWysiwyg, MountWysiwygOptions } from './wysiwyg'
+
 import { MediumEditor } from '../core'
 import type { MediumEditorOptions } from '../types'
 
