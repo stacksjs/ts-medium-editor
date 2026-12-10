@@ -1,3 +1,17 @@
+[Compare changes](https://github.com/stacksjs/ts-medium-editor/compare/v0.2.3...v0.2.4)
+
+## 🐛 Bug Fixes
+
+- **toolbar**: fix collapsed-caret toggles and markdown emphasis spaces ([d986c02](https://github.com/stacksjs/ts-medium-editor/commit/d986c02)) _(by glennmichael123 <gtorregosa@gmail.com>)_
+
+## 🧹 Chores
+
+- release v0.2.4 ([c44ae1e](https://github.com/stacksjs/ts-medium-editor/commit/c44ae1e)) _(by glennmichael123 <gtorregosa@gmail.com>)_
+
+## Contributors
+
+- _glennmichael123 <gtorregosa@gmail.com>_
+
 [Compare changes](https://github.com/stacksjs/ts-medium-editor/compare/v0.2.2...v0.2.3)
 
 ## 🐛 Bug Fixes
