@@ -180,6 +180,8 @@ export interface WysiwygOptions {
   defaultFontSize?: number
   /** Round-trip `{size:N}...{/size}` in Markdown. Default `true`. */
   markdownFontSizes?: boolean
+  /** Emit inline `style="font-size: ..."` on sized spans. Set `false` for strict `style-src 'self'` CSP when styling `[data-font-size]` via CSS. Default `true`. */
+  inlineStyles?: boolean
   /** Enable live Markdown typing shortcuts. Default `true` in `'notion'`, `true` overall unless set `false`. */
   markdownShortcuts?: boolean
   /** Enable `/` slash commands. Default `true` in `'notion'`, `false` in `'toolbar'`/`'medium'` unless enabled. */

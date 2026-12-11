@@ -73,6 +73,7 @@ export class WysiwygEditor implements WysiwygEditorInstance {
   private fontSizes: readonly number[]
   private defaultFontSize: number
   private markdownFontSizes: boolean
+  private inlineStyles: boolean
   private markdownShortcutsEnabled: boolean
   private readOnly: boolean
   private disabled: boolean
@@ -109,6 +110,7 @@ export class WysiwygEditor implements WysiwygEditorInstance {
     this.fontSizes = options.fontSizes ?? FONT_SIZES
     this.defaultFontSize = options.defaultFontSize ?? DEFAULT_FONT_SIZE
     this.markdownFontSizes = options.markdownFontSizes !== false
+    this.inlineStyles = options.inlineStyles !== false
     this.markdownShortcutsEnabled = options.markdownShortcuts !== false
     this.readOnly = Boolean(options.readOnly)
     this.disabled = Boolean(options.disabled)
@@ -425,7 +427,7 @@ export class WysiwygEditor implements WysiwygEditorInstance {
     if (this.readOnly || this.disabled) return false
     const range = this.ensureActiveRange()
     if (!range) return false
-    const changedContent = applyFontSize(this.surface, range, size, this.defaultFontSize)
+    const changedContent = applyFontSize(this.surface, range, size, this.defaultFontSize, this.inlineStyles)
     this.captureSelection()
     if (changedContent) {
       this.commitChange(true)
@@ -701,6 +703,7 @@ export class WysiwygEditor implements WysiwygEditorInstance {
           html = fromMarkdown(value, {
             fontSizes: this.markdownFontSizes,
             defaultFontSize: this.defaultFontSize,
+            inlineStyles: this.inlineStyles,
           })
         }
         else if (format === 'json') {

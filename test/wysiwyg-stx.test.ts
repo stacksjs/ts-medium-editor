@@ -50,7 +50,7 @@ describe('ts-wysiwyg/stx mountWysiwyg', () => {
     expect(handle.getValue()).toBe('## Updated')
     expect(textarea.value).toBe('## Updated')
 
-    textarea.readOnly = true
+    textarea.setAttribute('readonly', '')
     await new Promise(resolve => setTimeout(resolve, 30))
     expect(handle.editor.surface.getAttribute('aria-readonly')).toBe('true')
 

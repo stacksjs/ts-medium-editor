@@ -176,7 +176,7 @@ export function createBookmark(surface: HTMLElement, range: Range | null): Selec
   return { start, end, blockIndex }
 }
 
-function locateCharPosition(surface: HTMLElement, targetOffset: number): { node: Node, offset: number } {
+function locateCharPosition(surface: HTMLElement, targetOffset: number, preferStart: boolean = false): { node: Node, offset: number } {
   const doc = surface.ownerDocument
   const walker = doc.createTreeWalker(surface, 4) // SHOW_TEXT
   let remaining = Math.max(0, targetOffset)
@@ -186,7 +186,7 @@ function locateCharPosition(surface: HTMLElement, targetOffset: number): { node:
   while (current) {
     lastText = current
     const len = current.data.length
-    if (remaining <= len) {
+    if (preferStart ? remaining < len : remaining <= len) {
       return { node: current, offset: remaining }
     }
     remaining -= len
@@ -216,8 +216,8 @@ export function restoreBookmark(surface: HTMLElement, bookmark: SelectionBookmar
     return range
   }
 
-  const startPos = locateCharPosition(surface, bookmark.start)
-  const endPos = bookmark.end === bookmark.start ? startPos : locateCharPosition(surface, bookmark.end)
+  const startPos = locateCharPosition(surface, bookmark.start, bookmark.end > bookmark.start)
+  const endPos = bookmark.end === bookmark.start ? startPos : locateCharPosition(surface, bookmark.end, false)
   range.setStart(startPos.node, startPos.offset)
   range.setEnd(endPos.node, endPos.offset)
   setSelectionRange(surface, range)
@@ -375,6 +375,7 @@ export function normalizeInlineElements(surface: HTMLElement): void {
     }
   }
   walk(surface)
+  surface.normalize()
 }
 
 /**
@@ -597,10 +598,10 @@ export function readFontSizeState(
   return { fontSize: uniform ? firstSize : null, stepBase: firstSize }
 }
 
-function createSizedSpan(doc: Document, size: number): HTMLSpanElement {
+function createSizedSpan(doc: Document, size: number, inlineStyles: boolean = true): HTMLSpanElement {
   const span = doc.createElement('span')
   span.setAttribute('data-font-size', String(size))
-  span.style.fontSize = `${size}px`
+  if (inlineStyles) span.style.fontSize = `${size}px`
   return span
 }
 
@@ -609,6 +610,7 @@ export function applyFontSize(
   range: Range,
   targetSize: number,
   defaultSize: number = DEFAULT_FONT_SIZE,
+  inlineStyles: boolean = true,
 ): boolean {
   const doc = surface.ownerDocument
 
@@ -618,7 +620,7 @@ export function applyFontSize(
       const zws = range.startContainer as Text
       isolateNodeFromAncestor(zws, surface, el => isSizedSpan(el))
       if (targetSize !== baseSize) {
-        const wrapper = createSizedSpan(doc, targetSize)
+        const wrapper = createSizedSpan(doc, targetSize, inlineStyles)
         zws.replaceWith(wrapper)
         wrapper.appendChild(zws)
       }
@@ -649,7 +651,7 @@ export function applyFontSize(
 
     isolateNodeFromAncestor(zws, surface, el => isSizedSpan(el))
     if (targetSize !== baseSize) {
-      const wrapper = createSizedSpan(doc, targetSize)
+      const wrapper = createSizedSpan(doc, targetSize, inlineStyles)
       zws.replaceWith(wrapper)
       wrapper.appendChild(zws)
     }
@@ -669,7 +671,7 @@ export function applyFontSize(
     isolateNodeFromAncestor(textNode, surface, el => isSizedSpan(el))
     const baseSize = blockDefaultFontSize(textNode, surface, defaultSize)
     if (targetSize !== baseSize) {
-      const wrapper = createSizedSpan(doc, targetSize)
+      const wrapper = createSizedSpan(doc, targetSize, inlineStyles)
       textNode.replaceWith(wrapper)
       wrapper.appendChild(textNode)
     }

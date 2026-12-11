@@ -30,6 +30,8 @@ export interface ToMarkdownOptions {
 export interface FromMarkdownOptions {
   fontSizes?: boolean
   defaultFontSize?: number
+  /** Emit inline `style="..."` attributes on font-size spans & aligned cells. Set `false` under strict `style-src 'self'` CSP. Default `true`. */
+  inlineStyles?: boolean
 }
 
 const HARD_BREAK = String.fromCharCode(0)
@@ -40,6 +42,23 @@ const escMd = (s: string): string =>
 
 const escHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: '\'',
+  nbsp: '\u00A0',
+}
+
+const decodeEntities = (s: string): string =>
+  s.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z]+));/g, (m, dec?: string, hex?: string, named?: string) => {
+    if (named) return NAMED_ENTITIES[named.toLowerCase()] ?? m
+    const cp = dec ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16)
+    if (!Number.isFinite(cp) || cp <= 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return m
+    return String.fromCodePoint(cp)
+  })
 
 const collapseWs = (s: string): string =>
   s.replace(/\u200B/g, '').replace(/\s+/g, ' ')
@@ -271,7 +290,7 @@ export function toMarkdown(source: string | HTMLElement, options: ToMarkdownOpti
 
 const safeHref = (url: string): string => (/^(?:javascript|vbscript|data):/i.test(url.trim()) ? '' : url.trim())
 
-function renderInline(text: string, emitSizes: boolean, defaultSize: number): string {
+function renderInline(text: string, emitSizes: boolean, defaultSize: number, inlineStyles: boolean): string {
   const tokens: string[] = []
   const stash = (html: string): string => `\u0001${tokens.push(html) - 1}\u0002`
 
@@ -279,15 +298,15 @@ function renderInline(text: string, emitSizes: boolean, defaultSize: number): st
     .replace(/``([^`]+)``|`([^`]+)`/g, (_m, a: string, b: string) => stash(`<code>${escHtml((a ?? b).trim())}</code>`))
     .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+(?:"([^"]*)"|'([^']*)'))?\)/g, (_m, alt: string, src: string, t1: string, t2: string) => {
       const s = safeHref(src)
-      return s ? stash(`<img src="${escHtml(s)}" alt="${escHtml(alt)}"${(t1 ?? t2) ? ` title="${escHtml(t1 ?? t2)}"` : ''}>`) : escHtml(alt)
+      return s ? stash(`<img src="${escHtml(s)}" alt="${escHtml(decodeEntities(alt))}"${(t1 ?? t2) ? ` title="${escHtml(decodeEntities(t1 ?? t2))}"` : ''}>`) : escHtml(decodeEntities(alt))
     })
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => {
       const h = safeHref(href.replace(/%28/g, '(').replace(/%29/g, ')'))
-      const rendered = renderInline(label, emitSizes, defaultSize)
+      const rendered = renderInline(label, emitSizes, defaultSize, inlineStyles)
       return h ? stash(`<a href="${escHtml(h)}">${rendered}</a>`) : rendered
     })
 
-  out = escHtml(out).replace(/\\([\\*_`[\]~#>])/g, '$1')
+  out = escHtml(decodeEntities(out)).replace(/\\([\\*_`[\]~#>])/g, '$1')
 
   if (emitSizes && out.includes('{size:')) {
     const re = /\{size:(\d+)\}((?:(?!\{size:\d+\}|\{\/size\})[\s\S])*?)\{\/size\}/g
@@ -296,7 +315,9 @@ function renderInline(text: string, emitSizes: boolean, defaultSize: number): st
       prev = out
       out = out.replace(re, (_m, raw: string, inner: string) => {
         const size = Number.parseInt(raw, 10)
-        return !Number.isFinite(size) || size === defaultSize ? inner : `<span data-font-size="${size}" style="font-size: ${size}px">${inner}</span>`
+        if (!Number.isFinite(size) || size === defaultSize) return inner
+        const styleAttr = inlineStyles ? ` style="font-size: ${size}px"` : ''
+        return `<span data-font-size="${size}"${styleAttr}>${inner}</span>`
       })
     }
   }
@@ -319,6 +340,7 @@ const splitRow = (line: string): string[] =>
 export function fromMarkdown(markdown: string, options: FromMarkdownOptions = {}): string {
   const emitSizes = options.fontSizes !== false
   const defaultSize = options.defaultFontSize ?? DEFAULT_FONT_SIZE
+  const inlineStyles = options.inlineStyles !== false
   const normalized = markdown.replace(/\r\n?/g, '\n').trim()
   if (!normalized) return ''
 
@@ -333,11 +355,15 @@ export function fromMarkdown(markdown: string, options: FromMarkdownOptions = {}
       continue
     }
 
-    const fence = /^```([\w-]*)\s*$/.exec(line.trim())
+    const fence = /^(`{3,}|~{3,})([\w-]*)\s*$/.exec(line.trim())
     if (fence) {
-      const lang = fence[1] || ''
+      const marker = fence[1]!
+      const fenceChar = marker[0]!
+      const fenceLen = marker.length
+      const lang = fence[2] || ''
+      const closeRe = new RegExp(`^${fenceChar}{${fenceLen},}\\s*$`)
       const codeLines: string[] = []
-      for (i++; i < lines.length && !/^```\s*$/.test(lines[i]!.trim()); i++) codeLines.push(lines[i]!)
+      for (i++; i < lines.length && !closeRe.test(lines[i]!.trim()); i++) codeLines.push(lines[i]!)
       if (i < lines.length) i++
       blocks.push(`<pre${lang ? ` data-language="${escHtml(lang)}"` : ''}><code${lang ? ` class="language-${escHtml(lang)}"` : ''}>${escHtml(codeLines.join('\n'))}</code></pre>`)
       continue
@@ -352,7 +378,7 @@ export function fromMarkdown(markdown: string, options: FromMarkdownOptions = {}
     const heading = /^(#{1,6})\s+(.+)$/.exec(line)
     if (heading) {
       const lvl = heading[1]!.length
-      blocks.push(`<h${lvl}>${renderInline(heading[2]!.replace(/\s+#+\s*$/, '').trim(), emitSizes, defaultSize)}</h${lvl}>`)
+      blocks.push(`<h${lvl}>${renderInline(heading[2]!.replace(/\s+#+\s*$/, '').trim(), emitSizes, defaultSize, inlineStyles)}</h${lvl}>`)
       i++
       continue
     }
@@ -363,7 +389,7 @@ export function fromMarkdown(markdown: string, options: FromMarkdownOptions = {}
       const body: string[][] = []
       for (i += 2; i < lines.length && lines[i]!.includes('|') && lines[i]!.trim(); i++) body.push(splitRow(lines[i]!))
       const cell = (tag: string, v: string, idx: number): string =>
-        `<${tag}${aligns[idx] ? ` style="text-align: ${aligns[idx]}"` : ''}>${renderInline(v, emitSizes, defaultSize)}</${tag}>`
+        `<${tag}${aligns[idx] && inlineStyles ? ` style="text-align: ${aligns[idx]}"` : ''}>${renderInline(v, emitSizes, defaultSize, inlineStyles)}</${tag}>`
       blocks.push(`<table><thead><tr>${heads.map((h, idx) => cell('th', h, idx)).join('')}</tr></thead><tbody>${body.map(r => `<tr>${heads.map((_, idx) => cell('td', r[idx] || '', idx)).join('')}</tr>`).join('')}</tbody></table>`)
       continue
     }
@@ -389,10 +415,10 @@ export function fromMarkdown(markdown: string, options: FromMarkdownOptions = {}
         i++
         if (isTask) {
           const checked = m[1]!.toLowerCase() === 'x'
-          items.push(`<li data-checked="${checked}"><input type="checkbox"${checked ? ' checked' : ''}><span>${renderInline(m[2]!, emitSizes, defaultSize)}</span></li>`)
+          items.push(`<li data-checked="${checked}"><input type="checkbox"${checked ? ' checked' : ''}><span>${renderInline(m[2]!, emitSizes, defaultSize, inlineStyles)}</span></li>`)
         }
         else {
-          items.push(`<li>${renderInline(m[1]!, emitSizes, defaultSize)}</li>`)
+          items.push(`<li>${renderInline(m[1]!, emitSizes, defaultSize, inlineStyles)}</li>`)
         }
       }
       blocks.push(isTask ? `<ul data-task-list="true">${items.join('')}</ul>` : isOl ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`)
@@ -400,10 +426,10 @@ export function fromMarkdown(markdown: string, options: FromMarkdownOptions = {}
     }
 
     const pLines: string[] = []
-    while (i < lines.length && lines[i]!.trim() && !/^(?:```|#{1,6}\s|\s*>|\s*(?:[-*+]|\d+\.)\s|(?:\s*[-*_]\s*){3,}$)/.test(lines[i]!)) {
+    while (i < lines.length && lines[i]!.trim() && !/^(?:`{3,}|~{3,}|#{1,6}\s|\s*>|\s*(?:[-*+]|\d+\.)\s|(?:\s*[-*_]\s*){3,}$)/.test(lines[i]!)) {
       pLines.push(lines[i++]!)
     }
-    blocks.push(`<p>${renderInline(pLines.join('\n'), emitSizes, defaultSize)}</p>`)
+    blocks.push(`<p>${renderInline(pLines.join('\n'), emitSizes, defaultSize, inlineStyles)}</p>`)
   }
 
   return blocks.join('')

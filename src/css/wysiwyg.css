@@ -283,6 +283,15 @@
 .wysiwyg-surface h3 { font-size: 20px; font-weight: 600; line-height: 1.35; margin: 0.8em 0 0.4em; }
 .wysiwyg-surface h4 { font-size: 18px; font-weight: 600; line-height: 1.4; margin: 0.75em 0 0.35em; }
 
+.wysiwyg-surface [data-font-size='12'] { font-size: 12px; }
+.wysiwyg-surface [data-font-size='14'] { font-size: 14px; }
+.wysiwyg-surface [data-font-size='16'] { font-size: 16px; }
+.wysiwyg-surface [data-font-size='18'] { font-size: 18px; }
+.wysiwyg-surface [data-font-size='20'] { font-size: 20px; }
+.wysiwyg-surface [data-font-size='24'] { font-size: 24px; }
+.wysiwyg-surface [data-font-size='30'] { font-size: 30px; }
+.wysiwyg-surface [data-font-size='36'] { font-size: 36px; }
+
 .wysiwyg-surface a {
   color: var(--wysiwyg-border-focus);
   text-decoration: underline;

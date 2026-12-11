@@ -289,4 +289,41 @@ describe('Google-Docs Selection, Highlighting & Collapsed-Caret Invariants', () 
 
     editor.destroy()
   })
+
+  it('restores second-paragraph bookmark without bleeding into paragraph 0 and steps font size cleanly', () => {
+    const editor = createWysiwyg({
+      element: createHost(),
+      mode: 'toolbar',
+      inlineStyles: false,
+      value: '<p><strong><em>first</em></strong></p><p><strong>bold</strong> plain</p>',
+    })
+
+    const secondP = editor.surface.children[1]!
+    const range = document.createRange()
+    range.selectNodeContents(secondP)
+    window.getSelection()!.removeAllRanges()
+    window.getSelection()!.addRange(range)
+
+    expect(editor.getFormatState().bold).toBe(false)
+    editor.toggleBold()
+
+    // Selection start MUST stay inside paragraph 1 (not end of paragraph 0)
+    const afterBold = window.getSelection()!.getRangeAt(0)
+    expect(secondP.contains(afterBold.startContainer)).toBe(true)
+    expect(secondP.contains(afterBold.endContainer)).toBe(true)
+    expect(editor.getMarkdown()).toContain('**bold plain**')
+
+    const incBtn = editor.toolbarElement!.querySelector<HTMLButtonElement>('[data-fontsize-step="1"]')!
+    const sizeSelect = editor.toolbarElement!.querySelector<HTMLSelectElement>('[data-fontsize-select]')!
+    incBtn.click()
+    incBtn.click()
+
+    const span = secondP.querySelector('span[data-font-size="24"]')
+    expect(sizeSelect.value).toBe('24')
+    expect(span).not.toBeNull()
+    expect(span?.getAttribute('style')).toBeNull()
+    expect(editor.getMarkdown()).toContain('{size:24}**bold plain**{/size}')
+
+    editor.destroy()
+  })
 })

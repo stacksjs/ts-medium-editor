@@ -1,7 +1,7 @@
 {
   "name": "ts-wysiwyg",
   "type": "module",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "A modern, minimal & performant Medium-like and WordPress-style WYSIWYG rich text editor.",
   "author": "Chris Breuer <chris@stacksjs.org>",
   "license": "MIT",

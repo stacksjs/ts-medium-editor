@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { isEmptyHtml, toMarkdown } from '../src/markdown'
+import { fromMarkdown, isEmptyHtml, toMarkdown } from '../src/markdown'
 
 describe('toMarkdown', () => {
   it('converts headings', () => {
@@ -143,5 +143,39 @@ describe('isEmptyHtml', () => {
   it('does not call real content empty', () => {
     expect(isEmptyHtml('<p>a</p>')).toBe(false)
     expect(isEmptyHtml('<p><img src="/a.png"></p>')).toBe(false)
+  })
+})
+
+describe('fromMarkdown', () => {
+  it('parses tilde fenced code blocks and decodes CommonMark entities safely in prose', () => {
+    const md = [
+      'A **local draft** from before the format switch. Literal <sample> and &lt;example&gt;.',
+      '- [Guide](/docs/first-run?from=blog&tab=setup)\n- `code`',
+      '~~~text\n<example> &amp;\n~~~',
+    ].join('\n\n')
+
+    const host = document.createElement('div')
+    host.innerHTML = fromMarkdown(md)
+
+    expect(host.querySelector('strong')?.textContent).toBe('local draft')
+    expect(host.querySelector('p')?.textContent).toContain('Literal <sample> and <example>.')
+    expect(host.querySelector('ul a')?.getAttribute('href')).toBe('/docs/first-run?from=blog&tab=setup')
+    expect(host.querySelector('ul code')?.textContent).toBe('code')
+    expect(host.querySelector('pre code')?.textContent?.trimEnd()).toBe('<example> &amp;')
+  })
+
+  it('escapes raw HTML tags even when decoded from entities (XSS safe)', () => {
+    const html = fromMarkdown('&lt;script&gt;alert(1)&lt;/script&gt; and <img src=x onerror=alert(1)>')
+    const host = document.createElement('div')
+    host.innerHTML = html
+    expect(host.querySelector('script')).toBeNull()
+    expect(host.querySelector('img')).toBeNull()
+    expect(host.textContent).toContain('<script>alert(1)</script>')
+  })
+
+  it('supports inlineStyles: false for strict style-src CSP environments', () => {
+    const html = fromMarkdown('{size:24}**Big**{/size}', { inlineStyles: false })
+    expect(html).toContain('data-font-size="24"')
+    expect(html).not.toContain('style=')
   })
 })
