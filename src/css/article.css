@@ -117,7 +117,8 @@
 
 /* Embeds ---------------------------------------------------------------- */
 
-.me-embed iframe {
+.me-embed iframe,
+.me-embed video {
   display: block;
   width: 100%;
   border: 0;
@@ -125,7 +126,8 @@
   background: transparent;
 }
 
-.me-embed--ratio iframe {
+.me-embed--ratio iframe,
+.me-embed--ratio video {
   aspect-ratio: var(--me-aspect, 16 / 9);
   height: auto;
 }

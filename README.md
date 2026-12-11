@@ -58,7 +58,41 @@ bun add ts-medium-editor
 
 ## Quick Start
 
-### Basic Setup
+### WYSIWYG Editor (`toolbar` / `medium` / `notion` modes)
+
+Use `createWysiwyg` (or `mountWysiwyg` from `ts-medium-editor/stx` for controlled `<textarea>` inputs) for the modern zero-`execCommand` W3C `Range`/DOM editor with Undo/Redo history, Google-Docs selection & font-size controls, Medium floating bubble + `(+)` gutter inserter, Notion `/` slash blocks, callouts, checklists, tables, and `@mention`/`#tag` triggers:
+
+```typescript
+import { createWysiwyg } from 'ts-medium-editor/wysiwyg'
+import 'ts-medium-editor/css/wysiwyg.css'
+
+const editor = createWysiwyg({
+  element: '#editor',
+  mode: 'toolbar', // 'toolbar' (WordPress / Google Docs) | 'medium' | 'notion'
+  format: 'markdown', // 'markdown' | 'html' | 'json'
+  name: 'body',
+  placeholder: 'Write something…',
+  onChange({ markdown, stats }) {
+    console.log(markdown, stats.words)
+  },
+})
+```
+
+For STX / controlled `<textarea>` upgrades:
+
+```typescript
+import { mountWysiwyg } from 'ts-medium-editor/stx'
+
+const mounted = mountWysiwyg({
+  textarea: document.querySelector('textarea[name="body"]')!,
+  format: 'markdown',
+  storageKey: 'post:draft',
+})
+
+mounted.teardown()
+```
+
+### Classic Medium Editor Setup
 
 ```typescript
 import { MediumEditor } from 'ts-medium-editor'

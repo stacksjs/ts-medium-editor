@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { beforeAll, describe, expect, it } from 'bun:test'
@@ -115,5 +115,13 @@ describe('bundle size (#1896)', () => {
     finally {
       await Bun.file(virtualEntry).delete().catch(() => {})
     }
+  })
+
+  it('ships wysiwyg.css with flex gap: 0.25rem and light/dark --wysiwyg-* tokens', () => {
+    const css = readFileSync(join(distDir, 'css', 'wysiwyg.css'), 'utf8')
+    expect(css).toContain('--wysiwyg-bg:')
+    expect(css).toContain('prefers-color-scheme: dark')
+    expect(css).toContain('gap: 0.25rem;')
+    expect(css).toContain('.wysiwyg-mode-medium')
   })
 })

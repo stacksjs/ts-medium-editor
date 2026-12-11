@@ -29,13 +29,15 @@ export interface ImageSize {
 export interface EmbedProvider {
   /** A short name, used in the class (`me-embed--<name>`). */
   name: string
-  /** Returns the iframe `src` for a URL this provider handles, or null. */
+  /** Returns the iframe or video `src` for a URL this provider handles, or null. */
   match: (url: URL) => string | null
+  /** Render as an `<iframe>` (default) or native `<video>` element. */
+  kind?: 'iframe' | 'video'
   /** Fixed aspect ratio (width / height) for players; omit for auto-height cards. */
   aspectRatio?: number
   /** Initial height in CSS px for auto-height embeds, before the frame reports its own. */
   height?: number
-  /** The iframe's accessible title. */
+  /** The embed's accessible title. */
   title?: string
 }
 
@@ -101,7 +103,17 @@ export const hqTrainingActivityEmbed: EmbedProvider = {
   },
 }
 
-export const defaultEmbedProviders: EmbedProvider[] = [youtubeEmbed, vimeoEmbed, hqTrainingActivityEmbed]
+export const videoEmbed: EmbedProvider = {
+  name: 'video',
+  kind: 'video',
+  aspectRatio: 16 / 9,
+  title: 'Video',
+  match(url) {
+    return /\.(?:mp4|webm|ogg|mov)(?:$|\?)/i.test(url.pathname) ? url.href : null
+  },
+}
+
+export const defaultEmbedProviders: EmbedProvider[] = [youtubeEmbed, vimeoEmbed, hqTrainingActivityEmbed, videoEmbed]
 
 interface ArticleImage {
   attrs: Record<string, string>
@@ -263,6 +275,11 @@ function renderEmbed(provider: EmbedProvider, src: string, href: string): string
     ? ` style="--me-aspect:${round(provider.aspectRatio)}"`
     : ` style="--me-embed-height:${provider.height ?? 400}px"`
   const kind = provider.aspectRatio ? 'me-embed--ratio' : 'me-embed--auto'
+  if (provider.kind === 'video') {
+    return `<figure class="me-embed ${kind} me-embed--${provider.name}" data-href="${esc(href)}"${sizing}>`
+      + `<video src="${esc(src)}" controls playsinline preload="metadata" aria-label="${esc(title)}"></video>`
+      + `</figure>`
+  }
   return `<figure class="me-embed ${kind} me-embed--${provider.name}" data-href="${esc(href)}"${sizing}>`
     + `<iframe src="${esc(src)}" title="${esc(title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; picture-in-picture" allowfullscreen data-embed-resize></iframe>`
     + `<noscript><a href="${esc(href)}">${esc(href)}</a></noscript>`

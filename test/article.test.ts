@@ -103,6 +103,10 @@ describe('renderArticle', () => {
     expect(hq).toContain('src="https://hq.training/a/mount-hawkins/embed"')
     expect(hq).toContain('data-embed-resize')
     expect(hq).toContain('me-embed--auto')
+
+    const vid = renderArticle('<p><a href="https://cdn.example.com/demo.mp4">https://cdn.example.com/demo.mp4</a></p>')
+    expect(vid).toContain('<video src="https://cdn.example.com/demo.mp4"')
+    expect(vid).toContain('me-embed--video')
   })
 
   it('leaves a link with its own words alone, and unknown hosts alone', () => {

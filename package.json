@@ -30,6 +30,10 @@
       "types": "./dist/wysiwyg/index.d.ts",
       "import": "./dist/wysiwyg/index.js"
     },
+    "./medium": {
+      "types": "./dist/medium/index.d.ts",
+      "import": "./dist/medium/index.js"
+    },
     "./markdown": {
       "types": "./dist/markdown.d.ts",
       "import": "./dist/markdown.js"
