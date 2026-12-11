@@ -113,6 +113,27 @@ describe('Google-Docs Selection, Highlighting & Collapsed-Caret Invariants', () 
     editor.destroy()
   })
 
+  it('mid-line inline toggles (empty -> Bold -> type "bold " -> Bold off -> Italic on -> type "italic") preserve caret offset and produce "**bold** _italic_"', () => {
+    const editor = createWysiwyg({ element: createHost(), mode: 'toolbar' })
+    const boldBtn = editor.toolbarElement!.querySelector<HTMLButtonElement>('[data-action="bold"]')!
+    const italicBtn = editor.toolbarElement!.querySelector<HTMLButtonElement>('[data-action="italic"]')!
+
+    boldBtn.click()
+    expect(boldBtn.getAttribute('aria-pressed')).toBe('true')
+    simulateType(editor.surface, 'bold ')
+
+    boldBtn.click()
+    expect(boldBtn.getAttribute('aria-pressed')).toBe('false')
+    expect(boldBtn.classList.contains('is-active')).toBe(false)
+
+    italicBtn.click()
+    expect(italicBtn.getAttribute('aria-pressed')).toBe('true')
+    simulateType(editor.surface, 'italic')
+
+    expect(editor.getMarkdown()).toBe('**bold** _italic_')
+    editor.destroy()
+  })
+
   it('combined selection (drag, double-click, triple-click <p>[<strong><em>text</em></strong>]</p>, Cmd+A) lights up BOTH B and I simultaneously', () => {
     const editor = createWysiwyg({
       element: createHost(),

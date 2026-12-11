@@ -781,10 +781,11 @@ export class WysiwygEditor implements WysiwygEditorInstance {
     const textNode = range.startContainer as Text
     if (!textNode.data.includes(ZERO_WIDTH_ANCHOR) || textNode.data === ZERO_WIDTH_ANCHOR) return
 
-    const beforeCaret = textNode.data.slice(0, range.startOffset)
+    const origOffset = range.startOffset
+    const beforeCaret = textNode.data.slice(0, origOffset)
     const removedBefore = (beforeCaret.match(/\u200B/g) || []).length
     textNode.data = textNode.data.replaceAll(ZERO_WIDTH_ANCHOR, '')
-    const nextOffset = Math.max(0, Math.min(textNode.data.length, range.startOffset - removedBefore))
+    const nextOffset = Math.max(0, Math.min(textNode.data.length, origOffset - removedBefore))
     const next = this.surface.ownerDocument.createRange()
     next.setStart(textNode, nextOffset)
     next.collapse(true)
