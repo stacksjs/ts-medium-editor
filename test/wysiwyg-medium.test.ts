@@ -8,7 +8,7 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges()
 })
 
-describe('ts-medium-editor/medium', () => {
+describe('ts-wysiwyg/medium', () => {
   it('createMediumEditor mounts WysiwygEditor in Medium editorial mode with floating bubble and (+) gutter', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)

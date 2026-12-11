@@ -9,8 +9,23 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "paths": {
-      "ts-medium-editor": [
+      "ts-wysiwyg": [
         "./src/index.ts"
+      ],
+      "ts-wysiwyg/wysiwyg": [
+        "./src/wysiwyg/index.ts"
+      ],
+      "ts-wysiwyg/medium": [
+        "./src/medium/index.ts"
+      ],
+      "ts-wysiwyg/stx": [
+        "./src/stx/index.ts"
+      ],
+      "ts-wysiwyg/markdown": [
+        "./src/markdown.ts"
+      ],
+      "ts-wysiwyg/article": [
+        "./src/article/index.ts"
       ]
     },
     "resolveJsonModule": true,

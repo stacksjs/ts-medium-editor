@@ -7,7 +7,7 @@
  *
  * Why a helper instead of a `.stx` component:
  *
- *  - `ts-medium-editor` doesn't depend on stx at the library level (no
+ *  - `ts-wysiwyg` doesn't depend on stx at the library level (no
  *    `state`, `useRef`, `onMount` imports). Shipping an `.stx` component
  *    would require a Bun resolver hop and bake in stx-specific lifecycle
  *    semantics — neither is appropriate for a framework-agnostic editor.
@@ -19,9 +19,9 @@
  *
  * ```stx
  * <script client>
- *   import { mountMediumEditor } from 'ts-medium-editor/stx'
- *   import 'ts-medium-editor/css/medium-editor.css'
- *   import 'ts-medium-editor/css/themes/default.css'
+ *   import { mountMediumEditor } from 'ts-wysiwyg/stx'
+ *   import 'ts-wysiwyg/css/medium-editor.css'
+ *   import 'ts-wysiwyg/css/themes/default.css'
  *
  *   const editorMount = useRef<HTMLElement>('editorMount')
  *
@@ -47,7 +47,7 @@
  * system; `mountMediumEditor` takes the resolved DOM element so this
  * module stays signal-API-agnostic.
  *
- * @module ts-medium-editor/stx
+ * @module ts-wysiwyg/stx
  */
 
 export { mountWysiwyg } from './wysiwyg'

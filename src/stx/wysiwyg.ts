@@ -1,7 +1,7 @@
 /**
  * STX Integration & Controlled `<textarea>` Binding for `WysiwygEditor`.
  *
- * @module ts-medium-editor/stx
+ * @module ts-wysiwyg/stx
  */
 
 import type { ContentFormat, WysiwygChangePayload, WysiwygEditorInstance, WysiwygOptions } from '../wysiwyg/types'
@@ -85,7 +85,7 @@ export function mountWysiwyg(options: MountWysiwygOptions): MountedWysiwyg {
   } = options
 
   if (!element && !textarea) {
-    throw new Error('ts-medium-editor/stx: mountWysiwyg requires either `element` or `textarea`')
+    throw new Error('ts-wysiwyg/stx: mountWysiwyg requires either `element` or `textarea`')
   }
 
   const format: ContentFormat = editorOpts.format ?? (textarea ? 'markdown' : 'html')

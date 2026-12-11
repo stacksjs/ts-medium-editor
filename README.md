@@ -1,10 +1,10 @@
 <p align="center"><img src=".github/art/cover.jpg" alt="TypeScript Medium Editor - A modern WYSIWYG editor"></p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/ts-medium-editor"><img src="https://img.shields.io/npm/v/ts-medium-editor?style=flat-square" alt="npm version"></a>
-  <a href="https://github.com/stacksjs/ts-medium-editor/actions?query=workflow%3Aci"><img src="https://img.shields.io/github/actions/workflow/status/stacksjs/ts-medium-editor/ci.yml?style=flat-square&branch=main" alt="GitHub Actions"></a>
+  <a href="https://www.npmjs.com/package/ts-wysiwyg"><img src="https://img.shields.io/npm/v/ts-wysiwyg?style=flat-square" alt="npm version"></a>
+  <a href="https://github.com/stacksjs/ts-wysiwyg/actions?query=workflow%3Aci"><img src="https://img.shields.io/github/actions/workflow/status/stacksjs/ts-wysiwyg/ci.yml?style=flat-square&branch=main" alt="GitHub Actions"></a>
   <a href="http://commitizen.github.io/cz-cli/"><img src="https://img.shields.io/badge/commitizen-friendly-brightgreen.svg" alt="Commitizen friendly"></a>
-  <a href="https://github.com/stacksjs/ts-medium-editor/blob/main/LICENSE.md"><img src="https://img.shields.io/github/license/stacksjs/ts-medium-editor?style=flat-square" alt="License"></a>
+  <a href="https://github.com/stacksjs/ts-wysiwyg/blob/main/LICENSE.md"><img src="https://img.shields.io/github/license/stacksjs/ts-wysiwyg?style=flat-square" alt="License"></a>
   <a href="https://discord.gg/5gHFD8Uk3K"><img src="https://img.shields.io/discord/928731270204653568?style=flat-square&label=discord&color=5865F2" alt="Discord"></a>
 </p>
 
@@ -44,27 +44,27 @@ Choose your preferred package manager:
 
 ```bash
 # npm
-npm install ts-medium-editor
+npm install ts-wysiwyg
 
 # yarn
-yarn add ts-medium-editor
+yarn add ts-wysiwyg
 
 # pnpm
-pnpm add ts-medium-editor
+pnpm add ts-wysiwyg
 
 # bun
-bun add ts-medium-editor
+bun add ts-wysiwyg
 ```
 
 ## Quick Start
 
 ### WYSIWYG Editor (`toolbar` / `medium` / `notion` modes)
 
-Use `createWysiwyg` (or `mountWysiwyg` from `ts-medium-editor/stx` for controlled `<textarea>` inputs) for the modern zero-`execCommand` W3C `Range`/DOM editor with Undo/Redo history, Google-Docs selection & font-size controls, Medium floating bubble + `(+)` gutter inserter, Notion `/` slash blocks, callouts, checklists, tables, and `@mention`/`#tag` triggers:
+Use `createWysiwyg` (or `mountWysiwyg` from `ts-wysiwyg/stx` for controlled `<textarea>` inputs) for the modern zero-`execCommand` W3C `Range`/DOM editor with Undo/Redo history, Google-Docs selection & font-size controls, Medium floating bubble + `(+)` gutter inserter, Notion `/` slash blocks, callouts, checklists, tables, and `@mention`/`#tag` triggers:
 
 ```typescript
-import { createWysiwyg } from 'ts-medium-editor/wysiwyg'
-import 'ts-medium-editor/css/wysiwyg.css'
+import { createWysiwyg } from 'ts-wysiwyg/wysiwyg'
+import 'ts-wysiwyg/css/wysiwyg.css'
 
 const editor = createWysiwyg({
   element: '#editor',
@@ -81,7 +81,7 @@ const editor = createWysiwyg({
 For STX / controlled `<textarea>` upgrades:
 
 ```typescript
-import { mountWysiwyg } from 'ts-medium-editor/stx'
+import { mountWysiwyg } from 'ts-wysiwyg/stx'
 
 const mounted = mountWysiwyg({
   textarea: document.querySelector('textarea[name="body"]')!,
@@ -95,9 +95,9 @@ mounted.teardown()
 ### Classic Medium Editor Setup
 
 ```typescript
-import { MediumEditor } from 'ts-medium-editor'
-import 'ts-medium-editor/css/medium-editor.css'
-import 'ts-medium-editor/css/themes/default.css'
+import { MediumEditor } from 'ts-wysiwyg'
+import 'ts-wysiwyg/css/medium-editor.css'
+import 'ts-wysiwyg/css/themes/default.css'
 
 // Initialize editor
 const editor = new MediumEditor('.editable', {
@@ -119,8 +119,8 @@ const editor = new MediumEditor('.editable', {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>My Editor</title>
-  <link rel="stylesheet" href="node_modules/ts-medium-editor/css/medium-editor.css">
-  <link rel="stylesheet" href="node_modules/ts-medium-editor/css/themes/default.css">
+  <link rel="stylesheet" href="node_modules/ts-wysiwyg/css/medium-editor.css">
+  <link rel="stylesheet" href="node_modules/ts-wysiwyg/css/themes/default.css">
 </head>
 <body>
   <div class="editable">
@@ -129,7 +129,7 @@ const editor = new MediumEditor('.editable', {
 
   <script type="module">
 /_ eslint-disable markdown/reference-links-images, markdown/blanks-around-tables, markdown/table-pipe-style, markdown/no-reversed-links, markdown/single-title, markdown/link-image-reference-definitions, markdown/table-column-count _/
-    import { MediumEditor } from './node_modules/ts-medium-editor/dist/index.js'
+    import { MediumEditor } from './node_modules/ts-wysiwyg/dist/index.js'
 
     const editor = new MediumEditor('.editable', {
       placeholder: { text: 'Tell your story...' }
@@ -173,11 +173,11 @@ Explore our comprehensive demo collection to see all features in action:
 
 ## Publishing Articles
 
-The editor writes content; `ts-medium-editor/article` shows it to readers the way Medium does. `renderArticle` is a pure HTML-to-HTML transform with no DOM, so it runs on the server or at build time, over the editor's output or over whatever a markdown renderer produced:
+The editor writes content; `ts-wysiwyg/article` shows it to readers the way Medium does. `renderArticle` is a pure HTML-to-HTML transform with no DOM, so it runs on the server or at build time, over the editor's output or over whatever a markdown renderer produced:
 
 ```typescript
-import { mountArticle, renderArticle } from 'ts-medium-editor/article'
-import 'ts-medium-editor/css/article.css'
+import { mountArticle, renderArticle } from 'ts-wysiwyg/article'
+import 'ts-wysiwyg/css/article.css'
 
 const html = renderArticle(markdownHtml, {
   // Optional: sizes let grids line images up exactly, with nothing cropped.
@@ -427,7 +427,7 @@ editor.subscribe('blur', (event, editable) => {
 ### Creating Custom Extensions
 
 ```typescript
-import { MediumEditorExtension } from 'ts-medium-editor'
+import { MediumEditorExtension } from 'ts-wysiwyg'
 
 class EmojiExtension implements MediumEditorExtension {
   name = 'emoji'
@@ -581,7 +581,7 @@ For help, discussion about best practices, or any other conversation:
 
 - 💬 [GitHub Discussions](https://github.com/stacksjs/stacks/discussions)
 - 🎮 [Discord Server](https://discord.gg/5gHFD8Uk3K)
-- 🐛 [Issue Tracker](https://github.com/stacksjs/ts-medium-editor/issues)
+- 🐛 [Issue Tracker](https://github.com/stacksjs/ts-wysiwyg/issues)
 
 ## Postcardware
 
@@ -618,7 +618,7 @@ The MIT License (MIT). Please see [LICENSE](LICENSE.md) for more information.
 </p>
 
 <p align="center">
-  <a href="https://github.com/stacksjs/ts-medium-editor">⭐ Star us on GitHub</a> •
+  <a href="https://github.com/stacksjs/ts-wysiwyg">⭐ Star us on GitHub</a> •
   <a href="https://bsky.app/profile/chris-breuer.me">🐦 Follow on Bluesky</a> •
   <a href="https://discord.gg/5gHFD8Uk3K">💬 Join Discord</a>
 </p>

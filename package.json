@@ -1,24 +1,28 @@
 {
-  "name": "ts-medium-editor",
+  "name": "ts-wysiwyg",
   "type": "module",
   "version": "0.3.1",
   "description": "A modern, minimal & performant Medium-like and WordPress-style WYSIWYG rich text editor.",
   "author": "Chris Breuer <chris@stacksjs.org>",
   "license": "MIT",
-  "homepage": "https://github.com/stacksjs/ts-medium-editor#readme",
+  "homepage": "https://github.com/stacksjs/ts-wysiwyg#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/stacksjs/ts-medium-editor.git"
+    "url": "git+https://github.com/stacksjs/ts-wysiwyg.git"
   },
   "bugs": {
-    "url": "https://github.com/stacksjs/ts-medium-editor/issues"
+    "url": "https://github.com/stacksjs/ts-wysiwyg/issues"
   },
   "keywords": [
+    "wysiwyg",
+    "rich-text",
+    "editor",
+    "medium-editor",
+    "markdown",
+    "notion",
     "typescript",
-    "starter",
-    "kit",
     "bun",
-    "package"
+    "stacks"
   ],
   "sideEffects": false,
   "exports": {

@@ -33,7 +33,7 @@ async function build(): Promise<void> {
     process.exit(1)
   }
 
-  // Copy stylesheets so `ts-medium-editor/css/*` imports resolve.
+  // Copy stylesheets so `ts-wysiwyg/css/*` imports resolve.
   await cp('src/css', 'dist/css', { recursive: true })
 }
 

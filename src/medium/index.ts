@@ -3,7 +3,7 @@
  * floating selection pill, anchor hover preview, and left-gutter `(+)` block
  * inserter) plus `MediumEditor` export.
  *
- * @module ts-medium-editor/medium
+ * @module ts-wysiwyg/medium
  */
 
 import type { WysiwygOptions } from '../wysiwyg/types'

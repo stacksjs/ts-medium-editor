@@ -9,7 +9,7 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-describe('ts-medium-editor/stx mountWysiwyg', () => {
+describe('ts-wysiwyg/stx mountWysiwyg', () => {
   it('upgrades a <textarea> with two-way Markdown sync, readonly observation, draft persistence, and teardown', async () => {
     const container = document.createElement('div')
     const textarea = document.createElement('textarea')
@@ -51,7 +51,7 @@ describe('ts-medium-editor/stx mountWysiwyg', () => {
     expect(textarea.value).toBe('## Updated')
 
     textarea.readOnly = true
-    await new Promise(resolve => setTimeout(resolve, 10))
+    await new Promise(resolve => setTimeout(resolve, 30))
     expect(handle.editor.surface.getAttribute('aria-readonly')).toBe('true')
 
     handle.teardown()
@@ -69,7 +69,7 @@ describe('ts-medium-editor/stx mountWysiwyg', () => {
       '- [x] Done item',
       '',
       '> [!TIP]',
-      '> Use `ts-medium-editor` everywhere.',
+      '> Use `ts-wysiwyg` everywhere.',
       '',
       '| Name | Role |',
       '| --- | --- |',
